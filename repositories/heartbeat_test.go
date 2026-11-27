@@ -190,6 +190,36 @@ func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_GetAICodingSt
 	suite.True(stats.HasData())
 }
 
+func (suite *HeartbeatRepositoryTestSuite) TestGetLatestByFiltersRespectsCutoff() {
+	from := suite.TestStartTime.Add(time.Hour)
+	for _, heartbeat := range []models.Heartbeat{
+		{Machine: "cutoff-laptop", Project: "expired", Time: models.CustomTime(from.Add(-time.Second))},
+		{Machine: "cutoff-laptop", Project: "at-cutoff", Time: models.CustomTime(from)},
+		{Machine: "cutoff-desktop", Project: "expired", Time: models.CustomTime(from.Add(time.Second))},
+	} {
+		heartbeat.UserID = suite.TestUser.ID
+		heartbeat.Hashed()
+		suite.Require().NoError(suite.TestDb.Create(&heartbeat).Error)
+		suite.T().Cleanup(func() { suite.NoError(suite.TestDb.Delete(&heartbeat).Error) })
+	}
+
+	repo := NewHeartbeatRepository(suite.TestDb)
+	latest, err := repo.GetLatestByFilters(suite.TestUser, map[string][]string{"machine": {"cutoff-laptop"}}, from)
+	suite.Require().NoError(err)
+	suite.Require().NotNil(latest)
+	suite.Equal("at-cutoff", latest.Project)
+
+	filters := map[string][]string{"machine": {"cutoff-laptop"}, "project": {"expired"}}
+	latest, err = repo.GetLatestByFilters(suite.TestUser, filters, from)
+	suite.Require().NoError(err)
+	suite.Nil(latest)
+
+	latest, err = repo.GetLatestByFilters(suite.TestUser, filters, time.Time{})
+	suite.Require().NoError(err)
+	suite.Require().NotNil(latest)
+	suite.Equal("expired", latest.Project)
+}
+
 func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_StreamWithinExcludingHeartbeats() {
 	entities := suite.streamEntitiesExcluding(models.ExcludeFromDurations)
 

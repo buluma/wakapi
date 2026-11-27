@@ -66,7 +66,7 @@ type IHeartbeatService interface {
 	GetLastByUser(*models.User) (time.Time, error)
 	GetLatestByUser(*models.User, bool) (*models.Heartbeat, error)
 	GetLatestByOriginAndUser(string, *models.User) (*models.Heartbeat, error)
-	GetLatestByFilters(*models.User, *models.Filters, bool) (*models.Heartbeat, error)
+	GetLatestByFilters(*models.User, *models.Filters, bool, time.Time) (*models.Heartbeat, error)
 	GetEntitySetByUser(uint8, string) ([]string, error)
 	StreamAllWithin(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
 	StreamAIActivity(context.Context, time.Time, time.Time, *models.User) iter.Seq2[*models.Heartbeat, error]
