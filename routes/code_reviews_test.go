@@ -67,7 +67,7 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			want: []string{"Review heartbeats", "No timed activity", "Repo", "0 linked · 1 unattributed"}},
 		{name: "explicit same-project link",
 			heartbeat: &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing, AISession: "session"},
-			linked:    true, want: []string{"1 eligible AI sessions", "100.0%", "1 linked · 0 unattributed"}},
+			linked:    true, want: []string{"1 eligible AI session", "100.0%", "1 linked · 0 unattributed"}},
 		{name: "empty range", want: []string{"No code-review heartbeats were recorded for these dates."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

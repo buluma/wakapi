@@ -79,6 +79,7 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	for hb := range heartbeats {
 		isReview := hb.Category == HeartbeatCategoryCodeReviewing
 		session := projectSession{project: hb.Project, id: hb.AISession}
+		// Project names and session IDs are opaque. Whitespace checks only reject blank values.
 		hasProjectSession := strings.TrimSpace(session.project) != "" &&
 			!hb.IsPlaceholderProject() && strings.TrimSpace(session.id) != ""
 		if isReview {

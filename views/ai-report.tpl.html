@@ -113,7 +113,7 @@
                 <div>
                     <dt class="text-sm text-secondary">Reviewed AI sessions</dt>
                     <dd class="ai-metric-value">{{ if .LinkedHeartbeats }}{{ .ReviewedSessions }}{{ else }}Unavailable{{ end }}</dd>
-                    <dd class="text-sm text-secondary">{{ .EligibleSessions }} eligible AI sessions</dd>
+                    <dd class="text-sm text-secondary">{{ .EligibleSessions }} eligible AI session{{ if ne .EligibleSessions 1 }}s{{ end }}</dd>
                 </div>
                 <div>
                     <dt class="text-sm text-secondary">Recorded review rate</dt>
