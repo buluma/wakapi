@@ -117,6 +117,13 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 			aiModel = hb.AIModel
 		}
 
+		if message := hb.HumanFollowUpError(); message != "" {
+			creationResults[i] = &v1.HeartbeatCreationResult{
+				Status: http.StatusBadRequest,
+				Data:   &v1.HeartbeatResponseData{Error: message},
+			}
+			continue
+		}
 		hb = fillPlaceholders(hb, phCache)
 
 		hb.User = user

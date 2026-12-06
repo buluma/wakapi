@@ -74,6 +74,7 @@ type Heartbeat struct {
 	AICachedInputTokens int        `json:"ai_cached_input_tokens,omitempty" hash:"ignore"`
 	AIPromptLength      int        `json:"ai_prompt_length,omitempty" hash:"ignore"`
 	HumanLineChanges    int        `json:"human_line_changes,omitempty" hash:"ignore"`
+	HumanFollowUp       *bool      `json:"human_follow_up,omitempty" hash:"ignore"`
 }
 
 func (h *Heartbeat) Valid() bool {
@@ -199,9 +200,15 @@ func (h *Heartbeat) Hashed() *Heartbeat {
 		slog.Error("CRITICAL ERROR: failed to hash struct", "error", err)
 	}
 	// Explicit reviews for different sessions can share a file and timestamp.
-	// Keep legacy deduplication keys for all other heartbeats, including automatic reviews.
+	// Automatic reviews keep their legacy deduplication keys.
 	if h.Category == HeartbeatCategoryCodeReviewing && strings.TrimSpace(h.AISession) != "" {
 		hash = xxhash.Sum64String(fmt.Sprintf("%x:review:%s", hash, h.AISession))
+	}
+	// Preserve existing deduplication keys for ordinary heartbeats. An enriched
+	// heartbeat replaces its ordinary counterpart. The outcome and session identify
+	// retries of that enriched heartbeat.
+	if h.HumanFollowUp != nil {
+		hash = xxhash.Sum64String(fmt.Sprintf("%x:%t:%s", hash, *h.HumanFollowUp, h.AISession))
 	}
 	h.Hash = fmt.Sprintf("%x", hash) // "uint64 values with high bit set are not supported"
 	return h

@@ -89,8 +89,8 @@ func (r *HeartbeatRepository) StreamWithin(from, to time.Time, user *models.User
 // StreamAIActivity selects recorded code reviews and heartbeats with AI report telemetry.
 func (r *HeartbeatRepository) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
 	rows, err := r.buildTimeFilteredQuery(user.ID, from, to).
-		Select("time, type, entity, project, category, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length").
-		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ?)", models.HeartbeatCategoryCodeReviewing).
+		Select("user_id, time, type, entity, project, category, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length, human_follow_up").
+		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ? OR human_follow_up IS NOT NULL)", models.HeartbeatCategoryCodeReviewing).
 		Rows()
 	if err != nil {
 		return nil, err

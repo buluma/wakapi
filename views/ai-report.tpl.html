@@ -105,6 +105,23 @@
     {{ end }}
     {{ end }}
 
+    {{ with .Report.HumanFollowUp }}
+        <section class="ai-panel" aria-labelledby="human-follow-up-heading">
+            <h2 id="human-follow-up-heading">Human follow-up edits</h2>
+            {{ if .ObservedFiles }}
+            <dl class="ai-metrics ai-metrics-overview">
+                <div><dt class="text-sm text-secondary">Follow-up edit heartbeats</dt><dd class="ai-metric-value">{{ .EditHeartbeats }}</dd></div>
+                <div><dt class="text-sm text-secondary">Observed file follow-up rate</dt><dd class="ai-metric-value">{{ printf "%.1f%%" .Rate }}</dd>
+                    <dd class="text-sm text-secondary">{{ .EditedFiles }} of {{ .ObservedFiles }} observed file-session pairs</dd>
+                </div>
+            </dl>
+            <p class="text-sm text-secondary mt-4">Coverage includes {{ .ObservedFiles }} of {{ .AIChangedFiles }} AI-changed file-session pairs with a recorded project and session.</p>
+            {{ else }}
+            <p class="text-secondary">No attributable follow-up telemetry in this date range.</p>
+            {{ end }}
+        </section>
+    {{ end }}
+
     {{ with .Reviews }}
         <section class="ai-panel" aria-labelledby="code-review-heading">
             <h2 id="code-review-heading">Recorded code review</h2>
