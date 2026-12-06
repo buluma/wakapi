@@ -85,7 +85,51 @@ type HeartbeatEntry struct {
 	AICachedInputTokens int       `json:"ai_cached_input_tokens"`
 	AIPromptLength      int       `json:"ai_prompt_length"`
 	HumanLineChanges    int       `json:"human_line_changes"`
+	HumanFollowUp       *bool     `json:"human_follow_up,omitempty"` // omitted and explicit false mean different things
 	AIModel             string    `json:"ai_model,omitempty"`
+}
+
+// SetTelemetry copies the heartbeat telemetry whose meaning is the same in Wakapi and in
+// this format. Export and import both use it and ApplyTelemetry, so neither drops a field the other keeps.
+func (e *HeartbeatEntry) SetTelemetry(h *models.Heartbeat) {
+	e.Lines = h.Lines
+	e.LineNo = h.LineNo
+	e.CursorPos = h.CursorPos
+	e.LineAdditions = h.LineAdditions
+	e.LineDeletions = h.LineDeletions
+	e.AILineChanges = h.AILineChanges
+	e.AISession = h.AISession
+	e.AIInputTokens = h.AIInputTokens
+	e.AIOutputTokens = h.AIOutputTokens
+	e.AICachedInputTokens = h.AICachedInputTokens
+	e.AIPromptLength = h.AIPromptLength
+	e.HumanLineChanges = h.HumanLineChanges
+	e.HumanFollowUp = copyBool(h.HumanFollowUp)
+}
+
+// ApplyTelemetry is the reverse of SetTelemetry. Source-specific fields, such as the
+// editor, machine and AI model, stay with the caller.
+func (e *HeartbeatEntry) ApplyTelemetry(h *models.Heartbeat) {
+	h.Lines = e.Lines
+	h.LineNo = e.LineNo
+	h.CursorPos = e.CursorPos
+	h.LineAdditions = e.LineAdditions
+	h.LineDeletions = e.LineDeletions
+	h.AILineChanges = e.AILineChanges
+	h.AISession = e.AISession
+	h.AIInputTokens = e.AIInputTokens
+	h.AIOutputTokens = e.AIOutputTokens
+	h.AICachedInputTokens = e.AICachedInputTokens
+	h.AIPromptLength = e.AIPromptLength
+	h.HumanLineChanges = e.HumanLineChanges
+	h.HumanFollowUp = copyBool(e.HumanFollowUp)
+}
+
+func copyBool(b *bool) *bool {
+	if b == nil {
+		return nil
+	}
+	return new(*b)
 }
 
 func HeartbeatsToCompat(entries []*models.Heartbeat) []*HeartbeatEntry {
@@ -93,33 +137,22 @@ func HeartbeatsToCompat(entries []*models.Heartbeat) []*HeartbeatEntry {
 	for i := 0; i < len(entries); i++ {
 		entry := entries[i]
 		out[i] = &HeartbeatEntry{
-			Id:                  strconv.FormatUint(entry.ID, 10),
-			Branch:              entry.Branch,
-			Category:            entry.Category,
-			Entity:              entry.Entity,
-			IsWrite:             entry.IsWrite,
-			Language:            entry.Language,
-			Project:             entry.Project,
-			Time:                float64(entry.Time.T().Unix()),
-			Type:                entry.Type,
-			UserId:              entry.UserID,
-			MachineNameId:       entry.Machine,
-			UserAgentId:         entry.UserAgent,
-			Lines:               entry.Lines,
-			LineNo:              entry.LineNo,
-			LineAdditions:       entry.LineAdditions,
-			LineDeletions:       entry.LineDeletions,
-			CursorPos:           entry.CursorPos,
-			CreatedAt:           entry.CreatedAt.T(),
-			AILineChanges:       entry.AILineChanges,
-			AISession:           entry.AISession,
-			AIInputTokens:       entry.AIInputTokens,
-			AIOutputTokens:      entry.AIOutputTokens,
-			AICachedInputTokens: entry.AICachedInputTokens,
-			AIPromptLength:      entry.AIPromptLength,
-			HumanLineChanges:    entry.HumanLineChanges,
-			AIModel:             entry.AIModel,
+			Id:            strconv.FormatUint(entry.ID, 10),
+			Branch:        entry.Branch,
+			Category:      entry.Category,
+			Entity:        entry.Entity,
+			IsWrite:       entry.IsWrite,
+			Language:      entry.Language,
+			Project:       entry.Project,
+			Time:          float64(entry.Time.T().Unix()),
+			Type:          entry.Type,
+			UserId:        entry.UserID,
+			MachineNameId: entry.Machine,
+			UserAgentId:   entry.UserAgent,
+			CreatedAt:     entry.CreatedAt.T(),
+			AIModel:       entry.AIModel,
 		}
+		out[i].SetTelemetry(entry)
 	}
 	return out
 }
