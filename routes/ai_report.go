@@ -14,7 +14,7 @@ type aiReportViewModel struct {
 	view.SharedLoggedInViewModel
 	DatePicker view.ReportDatePicker
 	Report     models.AIReport
-	Reviews    codeReviewStats
+	Reviews    models.CodeReviewStats
 }
 
 func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
@@ -62,31 +62,13 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	report, err := models.NewAIReport(window.Start, window.End,
-		h.heartbeatsSrvc.StreamAIActivity(r.Context(), window.Start, window.End, user))
+	report, reviews, err := h.aiReportSrvc.Get(r.Context(), window.Start, window.End, user)
 	if err != nil {
 		conf.Log().Request(r).Error("failed to load AI activity", "error", err)
 		vm.Error = "AI activity is temporarily unavailable."
 		w.WriteHeader(http.StatusInternalServerError)
 	} else {
-		vm.Report = report
-		if len(vm.Report.ReviewHeartbeats) > 0 {
-			// Reuse cached review durations. The duration service generates any
-			// missing tail before applying the category filter.
-			durations, err := h.durationSrvc.Get(window.Start, window.End, user,
-				models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing), nil, false)
-			if err != nil {
-				conf.Log().Request(r).Error("failed to load code review durations", "error", err)
-			}
-			vm.Reviews = summarizeCodeReviews(vm.Report.ReviewHeartbeats, durations, func(project string) string {
-				name, err := h.aliasSrvc.GetAliasOrDefault(user.ID, models.SummaryProject, project)
-				if err != nil {
-					return project
-				}
-				return name
-			})
-			vm.Reviews.TimeUnavailable = err != nil
-		}
+		vm.Report, vm.Reviews = report, reviews
 	}
 	templates[conf.AIReportTemplate].Execute(w, vm)
 }

@@ -13,33 +13,10 @@ import (
 	"github.com/muety/wakapi/middlewares"
 	"github.com/muety/wakapi/mocks"
 	"github.com/muety/wakapi/models"
+	"github.com/muety/wakapi/services"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSummarizeCodeReviews(t *testing.T) {
-	alias := func(project string) string {
-		if project == "repo-alias" {
-			return "repo"
-		}
-		return project
-	}
-	durations := models.Durations{
-		{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing, Duration: 2 * time.Minute},
-		{Project: "repo-alias", Category: models.HeartbeatCategoryCodeReviewing, Duration: time.Minute},
-		{Project: "repo", Category: "coding", Duration: time.Hour},
-		{Project: "without-heartbeat", Category: models.HeartbeatCategoryCodeReviewing, Duration: time.Hour},
-	}
-	result := summarizeCodeReviews(map[string]int64{"repo": 2, "repo-alias": 1, "solo": 2, "": 1}, durations, alias)
-	require.Equal(t, 3*time.Minute, result.Duration)
-	require.EqualValues(t, 6, result.Heartbeats)
-	require.Equal(t, []codeReviewProject{
-		{Name: "repo", Duration: 3 * time.Minute, Heartbeats: 3},
-		{Name: "solo", Heartbeats: 2},
-		{Heartbeats: 1},
-	}, result.Projects)
-	require.Equal(t, codeReviewStats{}, summarizeCodeReviews(nil, nil, alias))
-}
 
 func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 	oldConfig, oldTemplates := config.Get(), templates
@@ -102,7 +79,8 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(from)}, nil).Once()
 			heartbeatService.On("StreamAIActivity", mock.Anything, from, to, user).Return(aiActivity(stream, nil)).Once()
 
-			handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService)
+			handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService,
+				services.NewAIReportService(heartbeatService, durationService, aliasService))
 			httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				middlewares.SetPrincipal(r, user)
 				handler.GetAIReport(w, r)
@@ -155,7 +133,9 @@ func TestAIReportShowsErrorWhenActivityStreamFails(t *testing.T) {
 	heartbeatService.On("StreamAIActivity", mock.MatchedBy(func(ctx context.Context) bool { return ctx != nil }), from, to, user).
 		Return(aiActivity(partial, errors.New("scan failed"))).Once()
 
-	handler := NewSummaryHandler(nil, nil, heartbeatService, new(mocks.DurationServiceMock), new(mocks.AliasServiceMock))
+	durationService, aliasService := new(mocks.DurationServiceMock), new(mocks.AliasServiceMock)
+	handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService,
+		services.NewAIReportService(heartbeatService, durationService, aliasService))
 	httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		middlewares.SetPrincipal(r, user)
 		handler.GetAIReport(w, r)

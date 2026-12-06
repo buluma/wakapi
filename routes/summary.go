@@ -29,15 +29,17 @@ type SummaryHandler struct {
 	durationSrvc   services.IDurationService
 	aliasSrvc      services.IAliasService
 	heartbeatsSrvc services.IHeartbeatService
+	aiReportSrvc   services.IAIReportService
 }
 
-func NewSummaryHandler(summaryService services.ISummaryService, userService services.IUserService, heartbeatsService services.IHeartbeatService, durationService services.IDurationService, aliasService services.IAliasService) *SummaryHandler {
+func NewSummaryHandler(summaryService services.ISummaryService, userService services.IUserService, heartbeatsService services.IHeartbeatService, durationService services.IDurationService, aliasService services.IAliasService, aiReportService services.IAIReportService) *SummaryHandler {
 	return &SummaryHandler{
 		summarySrvc:    summaryService,
 		userSrvc:       userService,
 		heartbeatsSrvc: heartbeatsService,
 		durationSrvc:   durationService,
 		aliasSrvc:      aliasService,
+		aiReportSrvc:   aiReportService,
 		config:         conf.Get(),
 	}
 }
