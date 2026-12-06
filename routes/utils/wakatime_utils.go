@@ -8,6 +8,10 @@ import (
 	conf "github.com/muety/wakapi/config"
 )
 
+// LookupIP resolves the host of a WakaTime URL before its addresses are checked.
+// Tests replace it so that validation does not depend on public DNS.
+var LookupIP = net.LookupIP
+
 func ValidateWakatimeUrl(baseUrl string) error {
 	cfg := conf.Get()
 
@@ -30,7 +34,7 @@ func ValidateWakatimeUrl(baseUrl string) error {
 	}
 
 	// resolve ip and validate it's not internal
-	ips, err := net.LookupIP(baseUrlParsed.Hostname())
+	ips, err := LookupIP(baseUrlParsed.Hostname())
 	if err != nil {
 		return fmt.Errorf("failed to resolve ip for wakatime url (%v) – %v", baseUrl, err)
 	}

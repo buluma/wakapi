@@ -1,6 +1,8 @@
 package imports
 
 import (
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/models"
+	routeutils "github.com/muety/wakapi/routes/utils"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -24,6 +27,30 @@ func (suite *WakatimeImporterTestSuite) SetupTest() {
 	suite.conf = config.Empty()
 	suite.conf.Server.PublicNetUrl, _ = url.Parse("https://wakapi.dev")
 	config.Set(suite.conf)
+	routeutils.LookupIP = fixedLookup
+}
+
+func (suite *WakatimeImporterTestSuite) TearDownTest() {
+	routeutils.LookupIP = net.LookupIP
+}
+
+// fixedLookup stands in for DNS, so whitelist and address checks give the same
+// result on any network (some resolvers answer :: for blocked hosts such as evil.com).
+func fixedLookup(host string) ([]net.IP, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		return []net.IP{ip}, nil // like net.LookupIP, an IP literal resolves to itself
+	}
+	answers := map[string][]net.IP{
+		"wakatime.com":     {net.ParseIP("104.21.12.34")},
+		"api.wakatime.com": {net.ParseIP("104.21.12.35")},
+		"evil.com":         {net.ParseIP("203.0.113.9")},
+		"rebound.example":  {net.ParseIP("10.0.0.7")},
+		"localhost":        {net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
+	}
+	if ips, ok := answers[host]; ok {
+		return ips, nil
+	}
+	return nil, fmt.Errorf("lookup %s: no such host", host)
 }
 
 func (suite *WakatimeImporterTestSuite) TestCheckUrl() {
@@ -63,6 +90,13 @@ func (suite *WakatimeImporterTestSuite) TestCheckUrl() {
 			url:       "https://evil.com/api/v1",
 			wantErr:   true,
 			errText:   "not allowed",
+		},
+		{
+			name:      "on whitelist, but resolves to private ip - not allowed",
+			whitelist: []string{"rebound.example"},
+			url:       "https://rebound.example/api/v1",
+			wantErr:   true,
+			errText:   "cannot use private ip",
 		},
 		{
 			name:      "on whitelist, but private - not allowed",
@@ -124,6 +158,13 @@ func (suite *WakatimeImporterTestSuite) TestRedirectValidation() {
 			name:    "redirect to private ip - denied",
 			env:     "prod",
 			target:  "https://127.0.0.1/api",
+			wantErr: true,
+			errText: "cannot use private ip",
+		},
+		{
+			name:    "redirect to host resolving to private ip - denied",
+			env:     "prod",
+			target:  "https://rebound.example/api",
 			wantErr: true,
 			errText: "cannot use private ip",
 		},
