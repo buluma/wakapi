@@ -48,6 +48,8 @@ type IHeartbeatService interface {
 	CountByUsers([]*models.User) ([]*models.CountByUser, error)
 	GetAllWithin(time.Time, time.Time, *models.User) ([]*models.Heartbeat, error)
 	GetAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) ([]*models.Heartbeat, error)
+	GetAICodingStats(time.Time, time.Time, *models.User, *models.Filters) (models.AICodingStats, error)
+	GetAILineChangesByModel(time.Time, time.Time, *models.User) ([]models.AILineChangesByModel, error)
 	GetFirstAll() ([]*models.TimeByUser, error)
 	GetLastAll() ([]*models.TimeByUser, error)
 	GetRangeByUser(*models.User) (*models.RangeByUser, error)
@@ -58,6 +60,7 @@ type IHeartbeatService interface {
 	GetLatestByFilters(*models.User, *models.Filters, bool) (*models.Heartbeat, error)
 	GetEntitySetByUser(uint8, string) ([]string, error)
 	StreamAllWithin(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
+	StreamAIActivity(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
 	StreamAllWithinRaw(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
 	StreamAllWithinExcludingHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)
 	StreamAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) (chan *models.Heartbeat, error)
@@ -118,6 +121,7 @@ type IDurationService interface {
 }
 
 type ISummaryService interface {
+	GetAICodingStats(*models.SummaryParams) (models.AICodingStats, error)
 	Aliased(time.Time, time.Time, *models.User, types.SummaryRetriever, *models.Filters, *time.Duration, bool) (*models.Summary, error)
 	Retrieve(time.Time, time.Time, *models.User, *models.Filters, *time.Duration) (*models.Summary, error)
 	Summarize(time.Time, time.Time, *models.User, *models.Filters, *time.Duration) (*models.Summary, error)

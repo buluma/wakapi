@@ -1,0 +1,96 @@
+#projects-page {
+    --project-accent: #83d9b5;
+    --project-border: rgb(var(--foreground) / .12);
+    min-width: 0;
+}
+
+.projects-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.projects-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 1rem;
+    max-width: 100%;
+}
+
+.projects-search {
+    display: flex;
+    align-items: end;
+    gap: .75rem;
+    max-width: 100%;
+}
+
+.projects-search input[type="text"] {
+    flex: 1 1 auto;
+    width: 15rem;
+    min-width: 0;
+}
+
+.projects-search > :is(button, a) {
+    flex-shrink: 0;
+}
+
+.projects-gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+}
+
+#projects-page .project-card {
+    height: 100%;
+    gap: .4rem;
+    padding: .9rem 1rem;
+    border: 1px solid var(--project-border);
+    box-shadow: none;
+}
+
+#projects-page .project-card:focus-visible {
+    outline: 2px solid var(--project-accent);
+    outline-offset: 2px;
+}
+
+.project-card-name {
+    color: rgb(var(--primary));
+    font-size: 1.125rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.project-card-language { color: var(--project-accent); font-size: .875rem; }
+.project-card-dates, .project-card-count, .projects-legend { color: rgb(var(--secondary)); font-size: .875rem; }
+.project-card-count { margin-top: auto; font-variant-numeric: tabular-nums; }
+.project-card-meter {
+    appearance: none;
+    width: 100%;
+    height: .3rem;
+    margin-top: .2rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(var(--foreground) / .14);
+}
+
+.project-card-meter::-webkit-meter-bar {
+    height: .3rem;
+    border: 0;
+    background: rgb(var(--foreground) / .14);
+}
+.project-card-meter::-webkit-meter-optimum-value { border-radius: 999px; background: var(--project-accent); }
+.project-card-meter::-moz-meter-bar { border-radius: 999px; background: var(--project-accent); }
+.projects-legend { margin-top: .75rem; }
+
+@media (min-width: 36rem) {
+    .projects-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 62rem) {
+    .projects-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

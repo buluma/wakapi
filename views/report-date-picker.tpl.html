@@ -1,0 +1,5 @@
+{{ if .ReportRange }}
+{{ template "time-picker.tpl.html" . }}
+<script src="assets/js/components/time-picker.js?v={{ getCacheBuster }}" defer></script>
+<div class="relative shrink-0" data-report-time-picker="{{ json . }}" v-scope="TimePicker(options)" @vue:mounted="mounted"></div>
+{{ end }}

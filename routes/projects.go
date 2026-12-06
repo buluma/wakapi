@@ -1,17 +1,18 @@
 package routes
 
 import (
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
 	"github.com/go-chi/chi/v5"
 	conf "github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/middlewares"
-	"github.com/muety/wakapi/models"
 	"github.com/muety/wakapi/models/view"
 	routeutils "github.com/muety/wakapi/routes/utils"
 	"github.com/muety/wakapi/services"
 	"github.com/muety/wakapi/utils"
-	"net/http"
-	"strings"
-	"time"
 )
 
 type ProjectsHandler struct {
@@ -58,34 +59,49 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 		return h.buildViewModel(r, w).WithError("unauthorized")
 	}
 
-	pageParams := utils.ParsePageParamsWithDefault(r, 1, 24)
-	// note: pagination is not fully implemented, yet
-	// count function to get total item / total pages is missing
-	// and according ui (+ optionally search bar) is missing, too
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-
-	var err error
-	var projects []*models.ProjectStats
-
-	projects, err = h.projectService.GetUserProjectStats(user, time.Time{}, utils.BeginOfToday(time.Local), query, pageParams, false)
-	if err != nil {
-		conf.Log().Request(r).Error("error while fetching project stats", "userID", user.ID, "error", err)
-		return &view.ProjectsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
-		}
-	}
-
+	q := r.URL.Query()
+	now := time.Now().In(user.TZ())
 	vm := &view.ProjectsViewModel{
 		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
 			SharedViewModel: view.NewSharedViewModel(h.config, nil),
 			User:            user,
 		},
-		Projects:   projects,
-		PageParams: pageParams,
-		Query:      query,
+		PageParams: utils.ParsePageParamsWithDefault(r, 1, 24),
+		Query:      strings.TrimSpace(q.Get("q")),
+		DateQuery:  make(url.Values),
 	}
+	retained, err := h.heartbeatService.GetRangeByUser(user)
+	if err != nil {
+		conf.Log().Request(r).Error("failed to load project date range", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return vm.WithError(criticalError)
+	}
+	var first time.Time
+	if retained != nil {
+		first = retained.First.T()
+	}
+	picker, window, err := reportDatePicker(q, "all", now, first, user.StartOfWeekDay())
+	vm.DatePicker = picker
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return vm.WithError(err.Error())
+	}
+	var from, to time.Time
+	if picker.ReportRange != "all" {
+		from, to = window.Start, window.End
+		vm.DateQuery.Set("range", picker.ReportRange)
+		if picker.ReportRange == "custom" {
+			vm.DateQuery.Set("start", picker.FromDate)
+			vm.DateQuery.Set("end", picker.ToDate)
+		}
+		vm.SummaryFrom, vm.SummaryTo = picker.FromDate, to.Format(time.DateOnly)
+	}
+	projects, err := h.projectService.GetUserProjectStats(user, from, to, vm.Query, vm.PageParams, false)
+	if err != nil {
+		conf.Log().Request(r).Error("error while fetching project stats", "userID", user.ID, "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return vm.WithError(criticalError)
+	}
+	vm.Projects = projects
 	return routeutils.WithSessionMessages(vm, r, w)
 }

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+{{ template "head.tpl.html" . }}
+<body class="bg-background text-foreground p-4 pt-10 flex flex-col min-h-screen max-w-screen-xl mx-auto">
+<link rel="stylesheet" href="assets/css/insights.css?v={{ getCacheBuster }}">
+{{ template "menu-main.tpl.html" . }}
+{{ template "alerts.tpl.html" . }}
+<main id="insights" class="grow mt-12">
+    <header class="insights-header">
+        <div>
+            <h1 class="h1">Insights</h1>
+            {{ if .Start }}<p class="text-secondary">{{ .Start }} – {{ .Through }} · {{ .Zone }}</p>{{ end }}
+            {{ if and (not .First.IsZero) (not .Last.IsZero) }}
+            <p class="text-sm text-secondary">
+                Retained activity from <time datetime="{{ .First.Format "2006-01-02T15:04:05Z07:00" }}">{{ .First.Format "2 Jan 2006 15:04 MST" }}</time>
+                to <time datetime="{{ .Last.Format "2006-01-02T15:04:05Z07:00" }}">{{ .Last.Format "2 Jan 2006 15:04 MST" }}</time>
+            </p>
+            {{ else if not .Error }}<p class="text-sm text-secondary">No retained heartbeats.</p>{{ end }}
+        </div>
+        {{ template "report-date-picker.tpl.html" .DatePicker }}
+    </header>
+
+    {{ if not .Error }}
+    {{ with .Report }}
+    <dl class="insights-grid insights-stats">
+        <div class="insights-card"><dt>Total activity</dt><dd>{{ duration .Total }}</dd></div>
+        <div class="insights-card"><dt>Daily average</dt><dd>{{ duration .Average }}</dd></div>
+        <div class="insights-card"><dt>Active days</dt><dd>{{ .ActiveDays }}</dd></div>
+        <div class="insights-card"><dt>Most active day</dt><dd>{{ if .BestDay.Date }}{{ duration .BestDay.Duration }}{{ else }}—{{ end }}</dd>
+            {{ if .BestDay.Date }}<dd class="insights-caption">{{ .BestDay.Date }}</dd>{{ end }}
+        </div>
+    </dl>
+
+    <div class="insights-grid insights-activity">
+        <section class="insights-card" aria-labelledby="insights-calendar">
+            <h2 id="insights-calendar">Daily activity</h2>
+            {{ if not .ActiveDays }}<p class="text-sm text-secondary">No timed activity in this range.</p>{{ end }}
+            {{ range $index, $year := .Years }}
+            <details class="insights-year" {{ if lt $index 2 }}open{{ end }}>
+                <summary>{{ .Year }}</summary>
+                <output class="insights-selected-day text-sm text-secondary">Select a day to see its activity.</output>
+                <div class="insights-scroll">
+                    <div class="insights-months" aria-hidden="true">
+                        {{ range .Months }}<span style="grid-column: {{ .Column }}">{{ .Name }}</span>{{ end }}
+                    </div>
+                    <div class="insights-calendar" aria-label="{{ .Year }} daily activity">
+                        {{ range $index, $day := .Days }}
+                        {{ if eq .Level "outside" }}
+                        <span class="insights-day" data-level="outside" aria-hidden="true" title="{{ .Date }} · Outside range" {{ if not $index }}style="grid-row: {{ $year.Offset }}"{{ end }}></span>
+                        {{ else }}
+                        <button type="button" class="insights-day" data-level="{{ .Level }}" tabindex="-1"
+                            title="{{ .Date }} · {{ if .Duration }}{{ duration .Duration }}{{ else }}No activity{{ end }}"
+                            aria-label="{{ .Date }} · {{ if .Duration }}{{ duration .Duration }}{{ else }}No activity{{ end }}"
+                            {{ if not $index }}style="grid-row: {{ $year.Offset }}"{{ end }}></button>
+                        {{ end }}
+                        {{ end }}
+                    </div>
+                </div>
+            </details>
+            {{ end }}
+            <div class="insights-legend text-sm text-secondary">
+                <span class="insights-day" data-level="outside"></span> Outside range
+                <span class="insights-day" data-level="0"></span> No activity
+                <span class="insights-day" data-level="1"></span><span class="insights-day" data-level="2"></span><span class="insights-day" data-level="3"></span><span class="insights-day" data-level="4"></span> Less to more
+            </div>
+        </section>
+
+        <section class="insights-card" aria-labelledby="insights-weekday">
+            <h2 id="insights-weekday">Weekday averages</h2>
+            {{ template "insights-ranks" .Weekdays }}
+        </section>
+    </div>
+
+    {{ if .Breakdowns }}
+    <div class="insights-grid insights-breakdowns">
+        {{ range .Breakdowns }}
+        <section class="insights-card">
+            <h2>Top {{ .Name }}</h2>
+            {{ template "insights-ranks" .Items }}
+        </section>
+        {{ end }}
+    </div>
+    {{ end }}
+
+    <section class="insights-card" aria-labelledby="insights-coding">
+        <h2 id="insights-coding">AI and manual coding</h2>
+        <dl class="insights-grid insights-coding">
+            <div><dt>AI coding</dt><dd>{{ if .AITime }}{{ duration .AITime }}{{ else }}No recorded time{{ end }}</dd></div>
+            <div><dt>Manual coding</dt><dd>{{ if .ManualTime }}{{ duration .ManualTime }}{{ else }}No recorded time{{ end }}</dd></div>
+            <div><dt>AI share of classified coding</dt><dd>{{ if .HasCodingTime }}{{ .AIShare }}%{{ else }}Unavailable{{ end }}</dd></div>
+            <div><dt>AI net line changes</dt><dd>{{ if .HasAIChanges }}{{ comma .AILines "" }}{{ else }}No data{{ end }}</dd></div>
+            <div><dt>Human net line changes</dt><dd>{{ if .HasHumanChanges }}{{ comma .HumanLines "" }}{{ else }}No data{{ end }}</dd></div>
+        </dl>
+        <p class="text-sm text-secondary mt-4">Coding categories and line changes reflect what editors and plugins reported. Line-change coverage can vary by editor and date.</p>
+        {{ if .Models }}
+        <h3 class="insights-models-heading">AI models</h3>
+        <div class="insights-scroll">
+            <table class="insights-models">
+                <thead><tr><th scope="col">Model</th><th scope="col">AI coding time</th><th scope="col">AI net line changes</th></tr></thead>
+                <tbody>
+                    {{ range .Models }}
+                    <tr><th scope="row">{{ if .Name }}{{ .Name }}{{ else }}Unattributed{{ end }}</th><td>{{ if .Duration }}{{ duration .Duration }}{{ else }}—{{ end }}</td><td>{{ if .HasLines }}{{ comma .Lines "" }}{{ else }}—{{ end }}</td></tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+        {{ else }}<p class="text-sm text-secondary mt-2">No model activity recorded for these metrics.</p>{{ end }}
+    </section>
+    {{ end }}
+    {{ end }}
+</main>
+{{ template "footer.tpl.html" . }}
+{{ template "foot.tpl.html" . }}
+<script src="assets/js/insights.js?v={{ getCacheBuster }}" defer></script>
+</body>
+</html>
+
+{{ define "insights-ranks" }}
+{{ if . }}
+<dl class="insights-ranks">
+    {{ range . }}
+    <div>
+        <dt>{{ .Name }}</dt><dd>{{ if .HasSample }}{{ duration .Duration }}{{ else }}—{{ end }}</dd>
+        <dd class="insights-rank-track" aria-hidden="true"><span style="width: {{ .Width }}%"></span></dd>
+    </div>
+    {{ end }}
+</dl>
+{{ else }}<p class="text-sm text-secondary">No timed activity in this range.</p>{{ end }}
+{{ end }}

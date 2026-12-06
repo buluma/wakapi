@@ -86,9 +86,69 @@ func (r *HeartbeatRepository) StreamWithin(from, to time.Time, user *models.User
 	return out, nil
 }
 
+// StreamAIActivity limits long reports to heartbeats that contribute to their metrics.
+func (r *HeartbeatRepository) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
+	rows, err := r.buildTimeFilteredQuery(user.ID, from, to).
+		Select("time, type, entity, project, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length").
+		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '')").
+		Rows()
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan *models.Heartbeat)
+	go streamRows[models.Heartbeat](rows, out, r.db, func(err error) {
+		conf.Log().Error("failed to scan AI activity", "user", user.ID, "error", err)
+	})
+	return out, nil
+}
+
 func (r *HeartbeatRepository) StreamWithinExcludingHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
 	out := make(chan *models.Heartbeat)
 
+	q := r.durationHeartbeatQuery(from, to, user, exclusions)
+	rows, err := q.Rows()
+	if err != nil {
+		return nil, err
+	}
+
+	go streamRows[models.Heartbeat](rows, out, r.db, func(err error) {
+		conf.Log().Error("failed to scan heartbeats row", "user", user.ID, "from", from, "to", to, "error", err)
+	})
+	return out, nil
+}
+
+// StreamDurationHeartbeats reads only the dimensions used by duration generation.
+func (r *HeartbeatRepository) StreamDurationHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
+	rows, err := r.durationHeartbeatQuery(from, to, user, exclusions).Select(`
+		time, entity, COALESCE(type, ''), COALESCE(category, ''), COALESCE(project, ''),
+		COALESCE(branch, ''), COALESCE(language, ''), COALESCE(editor, ''),
+		COALESCE(ai_model, ''), COALESCE(operating_system, ''), COALESCE(machine, '')
+	`).Rows()
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(chan *models.Heartbeat, 256)
+	go func() {
+		defer close(out)
+		defer rows.Close()
+		for rows.Next() {
+			hb := &models.Heartbeat{UserID: user.ID}
+			if err := rows.Scan(&hb.Time, &hb.Entity, &hb.Type, &hb.Category, &hb.Project,
+				&hb.Branch, &hb.Language, &hb.Editor, &hb.AIModel, &hb.OperatingSystem, &hb.Machine); err != nil {
+				conf.Log().Error("failed to scan duration heartbeat", "user", user.ID, "error", err)
+				continue
+			}
+			out <- hb
+		}
+		if err := rows.Err(); err != nil {
+			conf.Log().Error("failed to stream duration heartbeats", "user", user.ID, "error", err)
+		}
+	}()
+	return out, nil
+}
+
+func (r *HeartbeatRepository) durationHeartbeatQuery(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) *gorm.DB {
 	q := r.buildTimeFilteredQuery(user.ID, from.Local(), to.Local())
 	for _, exclusion := range exclusions {
 		// only attributes which are actually set (non-zero) are included, e.g. a filter with only type set ignores category
@@ -113,15 +173,7 @@ func (r *HeartbeatRepository) StreamWithinExcludingHeartbeats(from, to time.Time
 		}
 	}
 
-	rows, err := q.Rows()
-	if err != nil {
-		return nil, err
-	}
-
-	go streamRows[models.Heartbeat](rows, out, r.db, func(err error) {
-		conf.Log().Error("failed to scan heartbeats row", "user", user.ID, "from", from, "to", to, "error", err)
-	})
-	return out, nil
+	return q
 }
 
 func (r *HeartbeatRepository) StreamWithinBatched(from, to time.Time, user *models.User, batchSize int) (chan []*models.Heartbeat, error) {
@@ -165,6 +217,32 @@ func (r *HeartbeatRepository) GetAllWithinByFilters(from, to time.Time, user *mo
 		return nil, err
 	}
 	return heartbeats, nil
+}
+
+func (r *HeartbeatRepository) GetAICodingStats(from, to time.Time, user *models.User, filterMap map[string][]string) (models.AICodingStats, error) {
+	var stats models.AICodingStats
+	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
+	err := filteredQuery(q, filterMap).Select(`
+		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
+		COALESCE(SUM(human_line_changes), 0) AS human_line_changes,
+		COALESCE(SUM(ai_input_tokens), 0) AS ai_input_tokens,
+		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
+		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens
+	`).Scan(&stats).Error
+	return stats, err
+}
+
+func (r *HeartbeatRepository) GetAILineChangesByModel(from, to time.Time, user *models.User) ([]models.AILineChangesByModel, error) {
+	var changes []models.AILineChangesByModel
+	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
+	err := q.Where("(ai_line_changes <> 0 OR human_line_changes <> 0)").Select(`
+		TRIM(COALESCE(ai_model, '')) AS ai_model,
+		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
+		COALESCE(SUM(human_line_changes), 0) AS human_line_changes,
+		COUNT(CASE WHEN ai_line_changes <> 0 THEN 1 END) AS ai_reports,
+		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports
+	`).Group("TRIM(COALESCE(ai_model, ''))").Scan(&changes).Error
+	return changes, err
 }
 
 func (r *HeartbeatRepository) StreamWithinByFilters(from, to time.Time, user *models.User, filterMap map[string][]string) (chan *models.Heartbeat, error) {
@@ -323,19 +401,18 @@ func (r *HeartbeatRepository) GetUserProjectStats(user *models.User, from, to ti
 	}
 
 	query := "with lang_grouped as (" +
-		"select project, language, count(*) as lang_cnt, min(time) as lang_min, max(time) as lang_max " +
+		"select project, coalesce(language, '') as language, count(*) as lang_cnt, min(time) as lang_min, max(time) as lang_max " +
 		"from heartbeats " +
 		"where user_id = @userid" +
 		" and project != ''" +
-		" and time between @from and @to" +
-		" and language is not null and language != '' " +
-		"group by project, language" +
+		" and time >= @from and time < @to" +
+		" group by project, coalesce(language, '')" +
 		"), ranked as (" +
 		"select project, language, lang_cnt, lang_min, lang_max, " +
 		"sum(lang_cnt) over (partition by project) as total_cnt, " +
 		"min(lang_min) over (partition by project) as overall_first, " +
 		"max(lang_max) over (partition by project) as overall_last, " +
-		"row_number() over (partition by project order by lang_cnt desc) as rn " +
+		"row_number() over (partition by project order by case when language = '' then 1 else 0 end, lang_cnt desc, language) as rn " +
 		"from lang_grouped" +
 		") select project, overall_first as first, overall_last as last, " +
 		"total_cnt as count, language as top_language, " +

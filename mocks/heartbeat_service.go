@@ -12,6 +12,17 @@ type HeartbeatServiceMock struct {
 	mock.Mock
 }
 
+func (m *HeartbeatServiceMock) GetAILineChangesByModel(from, to time.Time, user *models.User) ([]models.AILineChangesByModel, error) {
+	args := m.Called(from, to, user)
+	changes, _ := args.Get(0).([]models.AILineChangesByModel)
+	return changes, args.Error(1)
+}
+
+func (m *HeartbeatServiceMock) GetAICodingStats(from, to time.Time, user *models.User, filters *models.Filters) (models.AICodingStats, error) {
+	args := m.Called(from, to, user, filters)
+	return args.Get(0).(models.AICodingStats), args.Error(1)
+}
+
 func (m *HeartbeatServiceMock) Insert(h *models.Heartbeat) error {
 	args := m.Called(h)
 	return args.Error(0)
@@ -40,6 +51,12 @@ func (m *HeartbeatServiceMock) CountByUsers(users []*models.User) ([]*models.Cou
 func (m *HeartbeatServiceMock) GetAllWithin(time time.Time, time2 time.Time, user *models.User) ([]*models.Heartbeat, error) {
 	args := m.Called(time, time2, user)
 	return args.Get(0).([]*models.Heartbeat), args.Error(1)
+}
+
+func (m *HeartbeatServiceMock) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
+	args := m.Called(from, to, user)
+	heartbeats, _ := args.Get(0).(chan *models.Heartbeat)
+	return heartbeats, args.Error(1)
 }
 
 func (m *HeartbeatServiceMock) StreamAllWithin(t time.Time, t2 time.Time, u *models.User) (chan *models.Heartbeat, error) {

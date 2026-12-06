@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+{{ template "head.tpl.html" . }}
+<body class="bg-background text-foreground p-4 pt-10 flex flex-col min-h-screen max-w-screen-xl mx-auto">
+<link rel="stylesheet" href="assets/css/ai-report.css?v={{ getCacheBuster }}">
+{{ template "menu-main.tpl.html" . }}
+{{ template "alerts.tpl.html" . }}
+<main id="ai-report" class="grow mt-12">
+    <div class="ai-report-header">
+        <h1 class="h1">AI Overview</h1>
+        {{ template "report-date-picker.tpl.html" .DatePicker }}
+    </div>
+
+    {{ if not .Error }}
+    {{ with .Report }}
+    {{ if .HasData }}
+    <div class="ai-report-sections">
+        <section class="ai-panel" aria-labelledby="ai-attribution-heading">
+            <h2 id="ai-attribution-heading">Recorded line changes</h2>
+            <dl class="ai-metrics ai-metrics-overview">
+                <div>
+                    <dt class="text-sm text-secondary">AI net changes</dt>
+                    <dd class="ai-metric-value ai-highlight">{{ comma .AILineChanges "" }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-secondary">Human net changes</dt>
+                    <dd class="ai-metric-value">{{ if or .Human.Increases .Human.Decreases }}{{ comma .HumanLineChanges "" }}{{ else }}<span class="ai-unavailable">No data</span>{{ end }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-secondary">AI sessions</dt>
+                    <dd class="ai-metric-value">{{ .SessionCount }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-secondary">Recorded prompts</dt>
+                    <dd class="ai-metric-value">{{ comma .PromptCount "" }}</dd>
+                    {{ if .PromptCount }}<dd class="text-sm text-secondary">{{ comma .AveragePromptLength "" }} characters on average</dd>{{ end }}
+                </div>
+            </dl>
+        </section>
+
+        <section class="ai-panel" aria-labelledby="ai-tokens-heading">
+            <h2 id="ai-tokens-heading">Tokens</h2>
+            <dl class="ai-metrics ai-metrics-tokens">
+                <div><dt class="text-sm text-secondary">Input</dt><dd class="ai-metric-value">{{ comma .AIInputTokens "" }}</dd></div>
+                <div><dt class="text-sm text-secondary">Cached input</dt><dd class="ai-metric-value">{{ comma .AICachedInputTokens "" }}</dd></div>
+                <div><dt class="text-sm text-secondary">Output</dt><dd class="ai-metric-value">{{ comma .AIOutputTokens "" }}</dd></div>
+            </dl>
+        </section>
+
+        {{ if .Models }}
+        <section class="ai-panel" aria-labelledby="ai-models-heading">
+            <h2 id="ai-models-heading">AI Models</h2>
+            <div class="ai-table-scroll" tabindex="0" role="region" aria-label="AI model usage">
+                <table class="ai-model-table">
+                    <thead class="text-secondary text-sm">
+                        <tr><th scope="col" class="p-2">Model</th><th scope="col" class="p-2 text-right">Changed lines</th><th scope="col" class="p-2 text-right">Input</th><th scope="col" class="p-2 text-right">Cached input</th><th scope="col" class="p-2 text-right">Output</th></tr>
+                    </thead>
+                    <tbody>
+                        {{ range .Models }}
+                        <tr class="border-t border-focused">
+                            <th scope="row" class="p-2 font-semibold">{{ .Name }}</th>
+                            <td class="p-2 text-right">{{ comma .Lines "" }}</td>
+                            <td class="p-2 text-right">{{ comma .AIInputTokens "" }}</td>
+                            <td class="p-2 text-right">{{ comma .AICachedInputTokens "" }}</td>
+                            <td class="p-2 text-right">{{ comma .AIOutputTokens "" }}</td>
+                        </tr>
+                        {{ end }}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {{ end }}
+
+        {{ if or .AI.Increases .AI.Decreases .Human.Increases .Human.Decreases }}
+        <div class="ai-chart-grid">
+            <section class="ai-panel" aria-labelledby="ai-trend-heading">
+                <h2 id="ai-trend-heading">Line changes by {{ if .Monthly }}month{{ else }}day{{ end }}</h2>
+                <div class="ai-chart">
+                    <canvas id="ai-trend-chart" role="img" aria-label="AI and human line changes by period"></canvas>
+                </div>
+                <p class="ai-chart-note">Increases and decreases use the signed line counts reported by each heartbeat.</p>
+            </section>
+            <section class="ai-panel" aria-labelledby="ai-mix-heading">
+                <h2 id="ai-mix-heading">Change breakdown</h2>
+                <div class="ai-chart">
+                    <canvas id="ai-mix-chart" role="img" aria-label="Line increases and decreases by attribution"></canvas>
+                </div>
+            </section>
+        </div>
+        <script type="application/json" id="ai-chart-data">{{ . | json }}</script>
+        {{ end }}
+
+        <div class="ai-rank-grid">
+            <section class="ai-panel" aria-labelledby="ai-projects-heading">
+                <h2 id="ai-projects-heading">Top AI-assisted Projects</h2>
+                {{ if .Projects }}{{ template "ai-rankings" .Projects }}{{ else }}<p class="text-secondary">No project line changes were recorded.</p>{{ end }}
+            </section>
+            <section class="ai-panel" aria-labelledby="ai-files-heading">
+                <h2 id="ai-files-heading">Top AI-assisted Files</h2>
+                {{ if .Files }}{{ template "ai-rankings" .Files }}{{ else }}<p class="text-secondary">No file line changes were recorded.</p>{{ end }}
+            </section>
+        </div>
+    </div>
+    {{ else }}
+    <p class="ai-panel text-secondary">No AI activity was recorded for these dates.</p>
+    {{ end }}
+    {{ end }}
+    {{ end }}
+</main>
+{{ template "footer.tpl.html" . }}
+{{ template "foot.tpl.html" . }}
+<script src="assets/js/ai-report.js?v={{ getCacheBuster }}" defer></script>
+</body>
+</html>
+
+{{ define "ai-rankings" }}
+<ol class="ai-ranking">
+    {{ $top := (index . 0).Lines }}
+    {{ range . }}
+    <li>
+        <div class="ai-rank-row">
+            <div class="ai-rank-label">
+                <span class="font-semibold">{{ .Name }}</span>
+                {{ if .Project }}<p class="text-sm text-secondary">{{ .Project }}</p>{{ end }}
+            </div>
+            <progress value="{{ .Lines }}" max="{{ $top }}" aria-label="{{ .Name }} changed lines"></progress>
+            <span class="ai-rank-count">{{ comma .Lines "" }}</span>
+        </div>
+    </li>
+    {{ end }}
+</ol>
+{{ end }}

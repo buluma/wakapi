@@ -13,6 +13,7 @@ type SummaryViewModel struct {
 	*models.Summary
 	*models.SummaryParams
 	AvailableFilters    AvailableFilters
+	AICodingStats       *models.AICodingStats
 	AvatarURL           string
 	EditorColors        map[string]string
 	LanguageColors      map[string]string

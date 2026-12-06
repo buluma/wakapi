@@ -1,0 +1,52 @@
+package models
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestNewAIReport(t *testing.T) {
+	tz := time.FixedZone("EAT", 3*60*60)
+	from := time.Date(2026, 11, 30, 0, 0, 0, 0, tz)
+	to := from.AddDate(0, 0, 3)
+	heartbeats := make(chan *Heartbeat, 4)
+	heartbeats <- &Heartbeat{
+		Time: CustomTime(from.Add(time.Hour)), Type: HeartbeatTypeFile, Entity: "/work/src/main.go", Project: "app",
+		AIModel: "Opus", AISession: "one", AILineChanges: 12, AIInputTokens: 100, AIPromptLength: 151,
+	}
+	heartbeats <- &Heartbeat{
+		Time: CustomTime(from.Add(2 * time.Hour)), Type: HeartbeatTypeFile, Entity: "C:\\work\\main.go", Project: "other",
+		AIModel: "GPT", AISession: "one", AILineChanges: -4, AIOutputTokens: 5, AIPromptLength: 20,
+	}
+	heartbeats <- &Heartbeat{
+		Time: CustomTime(from.Add(52 * time.Hour)), Type: HeartbeatTypeApp, Entity: "terminal", Project: "app",
+		AISession: "two", AICachedInputTokens: 80, HumanLineChanges: 3,
+	}
+	heartbeats <- &Heartbeat{Time: CustomTime(from.Add(time.Hour)), Type: HeartbeatTypeApp, Entity: "terminal", AILineChanges: 1}
+	close(heartbeats)
+
+	report := NewAIReport(from, to, heartbeats)
+	assert.True(t, report.HasData())
+	assert.Equal(t, int64(9), report.AILineChanges)
+	assert.Equal(t, AILineDirection{Increases: 13, Decreases: 4}, report.AI)
+	assert.Equal(t, AILineDirection{Increases: 3}, report.Human)
+	assert.Equal(t, 2, report.SessionCount)
+	assert.Equal(t, int64(2), report.PromptCount)
+	assert.Equal(t, int64(86), report.AveragePromptLength())
+	require.Len(t, report.Periods, 3)
+	assert.Equal(t, "Nov 30", report.Periods[0].Label)
+	assert.Equal(t, AIPeriodActivity{Label: "Dec 1"}, report.Periods[1])
+	assert.Equal(t, report.Human, report.Periods[2].Human)
+	require.Len(t, report.Models, 3)
+	assert.Equal(t, "Opus", report.Models[0].Name)
+	assert.Equal(t, "Unattributed", report.Models[2].Name)
+	assert.Equal(t, int64(80), report.Models[2].AICachedInputTokens)
+	require.Len(t, report.Projects, 2)
+	assert.Equal(t, "app", report.Projects[0].Name)
+	require.Len(t, report.Files, 2)
+	assert.Equal(t, "main.go", report.Files[1].Name)
+	assert.Equal(t, "other", report.Files[1].Project)
+}

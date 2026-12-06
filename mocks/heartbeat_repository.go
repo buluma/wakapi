@@ -41,6 +41,17 @@ func (m *HeartbeatRepositoryMock) GetAllWithinByFilters(from, to time.Time, user
 	return nil, args.Error(1)
 }
 
+func (m *HeartbeatRepositoryMock) GetAILineChangesByModel(from, to time.Time, user *models.User) ([]models.AILineChangesByModel, error) {
+	args := m.Called(from, to, user)
+	changes, _ := args.Get(0).([]models.AILineChangesByModel)
+	return changes, args.Error(1)
+}
+
+func (m *HeartbeatRepositoryMock) GetAICodingStats(from, to time.Time, user *models.User, filters map[string][]string) (models.AICodingStats, error) {
+	args := m.Called(from, to, user, filters)
+	return args.Get(0).(models.AICodingStats), args.Error(1)
+}
+
 func (m *HeartbeatRepositoryMock) GetLatestByFilters(user *models.User, filters map[string][]string) (*models.Heartbeat, error) {
 	args := m.Called(user, filters)
 	if args.Get(0) != nil {
@@ -89,8 +100,22 @@ func (m *HeartbeatRepositoryMock) GetLatestByOriginAndUser(origin string, user *
 	return nil, args.Error(1)
 }
 
+func (m *HeartbeatRepositoryMock) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
+	args := m.Called(from, to, user)
+	heartbeats, _ := args.Get(0).(chan *models.Heartbeat)
+	return heartbeats, args.Error(1)
+}
+
 func (m *HeartbeatRepositoryMock) StreamWithin(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
 	args := m.Called(from, to, user)
+	if args.Get(0) != nil {
+		return args.Get(0).(chan *models.Heartbeat), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *HeartbeatRepositoryMock) StreamDurationHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
+	args := m.Called(from, to, user, exclusions)
 	if args.Get(0) != nil {
 		return args.Get(0).(chan *models.Heartbeat), args.Error(1)
 	}

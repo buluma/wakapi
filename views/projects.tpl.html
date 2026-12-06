@@ -4,6 +4,7 @@
 {{ template "head.tpl.html" . }}
 
 <body class="relative bg-background text-foreground p-4 pt-10 flex flex-col min-h-screen {{ if .User }} max-w-screen-xl {{ else }} max-w-screen-lg {{end}} mx-auto justify-center">
+<link rel="stylesheet" href="assets/css/projects.css?v={{ getCacheBuster }}">
 
 {{ template "alerts.tpl.html" . }}
 
@@ -11,40 +12,53 @@
 
 <main class="mt-10 grow flex justify-center w-full" id="projects-page">
     <div class="flex flex-col grow mt-10 max-available">
-        <h1 class="h1" style="margin-bottom: 0.5rem">Your Projects</h1>
-
-        <p class="block text-sm text-foreground mb-8">
-            This is an overview of all your projects, ordered by recent activity. Color intensity indicates the overall activity on that project, that is, project that had been worked on more have stronger colors. Click a project to view project-specific statistics. Please note that this view is cached and thus might not be perfectly up-to-date.
-        </p>
-
-        <form method="GET" action="projects" class="mb-4">
-            <div class="flex items-center space-x-2">
-                <input type="text" name="q" value="{{ .Query }}" placeholder="Search projects..." aria-label="Search projects" class="input-default text-sm max-w-sm">
-                <button type="submit" class="btn-primary">Search</button>
-                {{ if .Query }}
-                <a href="projects" class="btn-default">Clear</a>
-                {{ end }}
+        <div class="projects-toolbar">
+            <h1 class="h1">Your Projects</h1>
+            <div class="projects-controls">
+                <form method="GET" action="projects" class="projects-search" role="search">
+                    {{ range $key, $values := .DateQuery }}{{ range $values }}
+                    <input type="hidden" name="{{ $key }}" value="{{ . }}">
+                    {{ end }}{{ end }}
+                    <input type="text" name="q" value="{{ .Query }}" placeholder="Search projects..." aria-label="Search projects" class="input-default text-sm max-w-sm">
+                    <button type="submit" class="btn-primary">Search</button>
+                    {{ if .Query }}
+                    <a href="{{ .ClearSearchLink }}" class="btn-default">Clear</a>
+                    {{ end }}
+                </form>
+                {{ template "report-date-picker.tpl.html" .DatePicker }}
             </div>
-        </form>
+        </div>
 
+        {{ if not .Error }}
         {{ if len .Projects }}
-        <ul class="inline-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-4 text-foreground">
-            {{ range $i, $project := .Projects }}
-            <li class="projects-item relative">
-                <div class="color-fading" style="{{ $.BackgroundIntensity $i | cssSafe }}"></div>
-                <a href="summary?project={{ $project.Project }}" title="Project '{{ $project.Project }}' ({{ $project.Count }} heartbeats)">
-                    <span class="text-lg font-semibold truncate">{{ $project.Project }}
+        {{ $maxCount := .MaxHeartbeatCount }}
+        {{ $tz := .User.TZ }}
+        <ul class="projects-gallery">
+            {{ range $project := .Projects }}
+            <li class="projects-item">
+                <a href="{{ $.ProjectLink $project.Project }}" class="project-card">
+                    <h2 class="project-card-name">{{ $project.Project }}</h2>
+                    {{ if $project.TopLanguage }}
+                    <span class="project-card-language">
                         {{ if $.LangIcon $project.TopLanguage }}
-                        <span class="align-middle leading-none"><span class="iconify inline text-foreground text-lg ml-1" data-icon="{{ $.LangIcon $project.TopLanguage | urlSafe }}"></span></span>
-                        {{ else if $project.TopLanguage }}
-                        <span class="text-sm">({{ $project.TopLanguage }})</span>
+                        <span class="iconify inline" data-icon="{{ $.LangIcon $project.TopLanguage | urlSafe }}" aria-hidden="true"></span>
                         {{ end }}
-                        </span>
-                    <small>{{ $project.First.T | datetime }} – {{ $project.Last.T | datetime }}</small>
+                        {{ $project.TopLanguage }}
+                    </span>
+                    {{ end }}
+                    {{ $first := $project.First.T.In $tz }}
+                    {{ $last := $project.Last.T.In $tz }}
+                    <span class="project-card-dates">
+                        First seen <time data-project-date="first" datetime="{{ $first.Format "2006-01-02T15:04:05Z07:00" }}">{{ $first.Format "2 Jan 2006" }}</time><br>
+                        Last activity <time data-project-date="last" datetime="{{ $last.Format "2006-01-02T15:04:05Z07:00" }}">{{ $last.Format "2 Jan 2006, 15:04 MST" }}</time>
+                    </span>
+                    <span class="project-card-count">{{ comma $project.Count "" }} {{ if eq $project.Count 1 }}heartbeat{{ else }}heartbeats{{ end }}</span>
+                    <meter class="project-card-meter" min="0" max="{{ $maxCount }}" value="{{ $project.Count }}" aria-hidden="true"></meter>
                 </a>
             </li>
             {{ end }}
         </ul>
+        <p class="projects-legend">Sorted by last activity. Bars compare heartbeat counts on this page.</p>
         {{ else }}
         {{ if .Query }}
         <p class="text-sm text-foreground">No projects matching "{{ .Query }}" found.</p>
@@ -54,15 +68,28 @@
         {{ end }}
 
         <div class="mt-16 flex justify-center">
-            <a class="bg-focused hover:bg-card text-small text-foreground py-2 px-4 rounded-l-full mr-px text-center text-sm {{ if le .PageParams.Page 1 }}disabled{{ end }}" style="width: 90px" href="projects?page={{ add .PageParams.Page -1 }}{{ if .Query }}&q={{ .Query | urlquery }}{{ end }}">Previous</a>
-            <a class="bg-focused hover:bg-card text-small text-foreground py-2 px-4 rounded-r-full ml-px text-center text-sm {{ if lt (len .Projects) .PageParams.PageSize }}disabled{{ end }}" style="width: 90px" href="projects?page={{ add .PageParams.Page 1 }}{{ if .Query }}&q={{ .Query | urlquery }}{{ end }}">Next</a>
+            <a class="bg-focused hover:bg-card text-small text-foreground py-2 px-4 rounded-l-full mr-px text-center text-sm {{ if le .PageParams.Page 1 }}disabled{{ end }}" style="width: 90px" href="{{ .PageLink (add .PageParams.Page -1) }}">Previous</a>
+            <a class="bg-focused hover:bg-card text-small text-foreground py-2 px-4 rounded-r-full ml-px text-center text-sm {{ if lt (len .Projects) .PageParams.PageSize }}disabled{{ end }}" style="width: 90px" href="{{ .PageLink (add .PageParams.Page 1) }}">Next</a>
         </div>
+        {{ end }}
     </div>
 </main>
 
 {{ template "footer.tpl.html" . }}
 
 {{ template "foot.tpl.html" . }}
+{{ if and .User (or (not .User.Location) (eq .User.Location "Local")) }}
+<script>
+    const projectDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+    const projectDateTime = new Intl.DateTimeFormat(undefined, {
+        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
+    })
+    document.querySelectorAll('#projects-page [data-project-date]').forEach(element => {
+        const format = element.dataset.projectDate === 'first' ? projectDate : projectDateTime
+        element.textContent = format.format(new Date(element.dateTime))
+    })
+</script>
+{{ end }}
 </body>
 
 </html>
