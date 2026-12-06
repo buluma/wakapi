@@ -35,10 +35,28 @@ func (h *Heartbeat) hasFollowUpIdentity() bool {
 		strings.TrimSpace(h.AISession) != ""
 }
 
-// ValidHumanFollowUp checks the explicit outcome before any project placeholder is resolved.
-func (h *Heartbeat) ValidHumanFollowUp() bool {
-	return h.HumanFollowUp == nil || (h.hasFollowUpIdentity() && h.Category == "coding" &&
-		h.AILineChanges == 0 && (*h.HumanFollowUp || h.HumanLineChanges == 0))
+// HumanFollowUpError validates the explicit outcome before project placeholder resolution.
+func (h *Heartbeat) HumanFollowUpError() string {
+	switch {
+	case h.HumanFollowUp == nil:
+		return ""
+	case h.Category != "coding":
+		return "category must be coding when human_follow_up is set"
+	case h.Type != HeartbeatTypeFile:
+		return "type must be file when human_follow_up is set"
+	case strings.TrimSpace(h.Entity) == "":
+		return "entity must identify the file when human_follow_up is set"
+	case strings.TrimSpace(h.Project) == "" || h.IsPlaceholderProject():
+		return "project must identify the project without a placeholder when human_follow_up is set"
+	case strings.TrimSpace(h.AISession) == "":
+		return "ai_session is required when human_follow_up is set"
+	case h.AILineChanges != 0:
+		return "ai_line_changes must be zero when human_follow_up is set"
+	case !*h.HumanFollowUp && h.HumanLineChanges != 0:
+		return "human_line_changes must be zero when human_follow_up is false"
+	default:
+		return ""
+	}
 }
 
 func summarizeHumanFollowUp(changes map[aiSessionFile]time.Time, observations []humanFollowUpObservation) HumanFollowUpStats {

@@ -199,8 +199,9 @@ func (h *Heartbeat) Hashed() *Heartbeat {
 	if err != nil {
 		slog.Error("CRITICAL ERROR: failed to hash struct", "error", err)
 	}
-	// Preserve existing deduplication keys for ordinary heartbeats. Explicit observations
-	// have their own key so a parallel ordinary editor heartbeat cannot discard the outcome.
+	// Preserve existing deduplication keys for ordinary heartbeats. An enriched
+	// heartbeat replaces its ordinary counterpart. The outcome and session identify
+	// retries of that enriched heartbeat.
 	if h.HumanFollowUp != nil {
 		hash = xxhash.Sum64String(fmt.Sprintf("%x:%t:%s", hash, *h.HumanFollowUp, h.AISession))
 	}

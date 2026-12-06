@@ -100,7 +100,7 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 				if first, exists := aiChanges[file]; !exists || at.Before(first) {
 					aiChanges[file] = at
 				}
-			} else if hb.HumanFollowUp != nil && hb.ValidHumanFollowUp() {
+			} else if hb.HumanFollowUp != nil && hb.HumanFollowUpError() == "" {
 				followUps = append(followUps, humanFollowUpObservation{file, at, *hb.HumanFollowUp})
 			}
 		}

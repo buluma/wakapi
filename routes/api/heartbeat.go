@@ -117,10 +117,10 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 			aiModel = hb.AIModel
 		}
 
-		if !hb.ValidHumanFollowUp() {
+		if message := hb.HumanFollowUpError(); message != "" {
 			creationResults[i] = &v1.HeartbeatCreationResult{
 				Status: http.StatusBadRequest,
-				Data:   &v1.HeartbeatResponseData{Error: "invalid human follow-up observation"},
+				Data:   &v1.HeartbeatResponseData{Error: message},
 			}
 			continue
 		}
