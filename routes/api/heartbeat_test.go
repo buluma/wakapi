@@ -206,6 +206,8 @@ func Test_fillPlaceholders(t *testing.T) {
 		t.Run("should replace project, language and branch properly with a single lookup", func(t *testing.T) {
 			srv := newMock()
 			hb := &models.Heartbeat{
+				Type:     models.HeartbeatTypeApp,
+				Category: "coding",
 				Project:  "<<LAST_PROJECT>>",
 				Branch:   "<<LAST_BRANCH>>",
 				Language: "<<LAST_LANGUAGE>>",
@@ -233,19 +235,34 @@ func Test_fillPlaceholders(t *testing.T) {
 			assert.Empty(t, srv.Calls)
 		})
 
-		t.Run("should clear placeholders without replacement for browsing heartbeats", func(t *testing.T) {
-			srv := newMock()
-			hb := &models.Heartbeat{
-				Project:  "<<LAST_PROJECT>>",
-				Branch:   "<<LAST_BRANCH>>",
-				Language: "<<LAST_LANGUAGE>>",
-				Type:     "url",
-			}
-			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
-			assert.Empty(t, hb.Project)
-			assert.Empty(t, hb.Branch)
-			assert.Empty(t, hb.Language)
-		})
+		for _, tc := range []struct {
+			name        string
+			hbType      string
+			category    string
+			project     string
+			wantProject string
+		}{
+			{name: "URL heartbeat", hbType: models.HeartbeatTypeUrl, project: "<<LAST_PROJECT>>"},
+			{name: "domain heartbeat", hbType: models.HeartbeatTypeDomain, project: "<<LAST_PROJECT>>"},
+			{name: "browsing app heartbeat", hbType: models.HeartbeatTypeApp, category: "browsing", project: "<<LAST_PROJECT>>"},
+			{name: "browsing heartbeat with an explicit project", hbType: models.HeartbeatTypeApp, category: "browsing", project: "explicit-project", wantProject: "explicit-project"},
+		} {
+			t.Run("should clear placeholders without replacement for "+tc.name, func(t *testing.T) {
+				srv := newMock()
+				hb := &models.Heartbeat{
+					Type:     tc.hbType,
+					Category: tc.category,
+					Project:  tc.project,
+					Branch:   "<<LAST_BRANCH>>",
+					Language: "<<LAST_LANGUAGE>>",
+				}
+				hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
+				assert.Equal(t, tc.wantProject, hb.Project)
+				assert.Empty(t, hb.Branch)
+				assert.Empty(t, hb.Language)
+				assert.Empty(t, srv.Calls)
+			})
+		}
 
 		t.Run("should dedupe language and branch lookups within a single heartbeat", func(t *testing.T) {
 			srv := newMock()
