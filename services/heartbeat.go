@@ -188,8 +188,8 @@ func (srv *HeartbeatService) StreamAllWithinRaw(from, to time.Time, user *models
 
 // StreamAllWithinExcludingHeartbeats streams the raw dimensions needed for durations,
 // excluding heartbeats matching any of the given exclusions (see models.ExcludeFromDurations).
-func (srv *HeartbeatService) StreamAllWithinExcludingHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
-	return srv.repository.StreamDurationHeartbeats(from, to, user, exclusions)
+func (srv *HeartbeatService) StreamAllWithinExcludingHeartbeats(ctx context.Context, from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) iter.Seq2[*models.Heartbeat, error] {
+	return srv.repository.StreamDurationHeartbeats(ctx, from, to, user, exclusions)
 }
 
 func (srv *HeartbeatService) GetAllWithinByFilters(from, to time.Time, user *models.User, filters *models.Filters) ([]*models.Heartbeat, error) {

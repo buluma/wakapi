@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -261,10 +262,8 @@ func (srv *DurationService) getLive(from, to time.Time, user *models.User, inter
 	heartbeatsTimeout := interval
 	tz := user.TZ()
 
-	heartbeats, err := srv.heartbeatService.StreamAllWithinExcludingHeartbeats(from, to, user, models.ExcludeFromDurations)
-	if err != nil {
-		return nil, err
-	}
+	// TODO: pass the caller's context once DurationService.Get takes one; Regenerate runs as a background job.
+	heartbeats := srv.heartbeatService.StreamAllWithinExcludingHeartbeats(context.TODO(), from, to, user, models.ExcludeFromDurations)
 
 	// Aggregation
 	// The below logic is approximately (no filtering, no "same day"-check) equivalent to the SQL query at scripts/aggregate_durations_mysql.sql.
@@ -277,7 +276,12 @@ func (srv *DurationService) getLive(from, to time.Time, user *models.User, inter
 	mapping := make(map[string][]*models.Duration)
 	entityDurations := make(map[tuple.Tuple2[string, string]]time.Duration)
 
-	for h := range heartbeats {
+	for h, err := range heartbeats {
+		if err != nil {
+			// Durations are persisted and later regenerations start after the newest one,
+			// so durations built from part of the range would leave a gap for good.
+			return nil, fmt.Errorf("failed to read heartbeats for durations: %w", err)
+		}
 		if h.User == nil {
 			h.User = user
 		}
@@ -330,10 +334,6 @@ func (srv *DurationService) getLive(from, to time.Time, user *models.User, inter
 	}
 
 	durations := slice.Flatten(maputil.Values[string, []*models.Duration](mapping)).([]*models.Duration)
-
-	if len(heartbeats) == 1 && len(durations) == 1 {
-		durations[0].Duration = heartbeatPadding
-	}
 
 	// note: no need to do language augmentation here, because already done while retrieving heartbeats
 	return models.Durations(durations).Sorted(), nil

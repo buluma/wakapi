@@ -46,7 +46,7 @@ type IHeartbeatRepository interface {
 	GetLatestByOriginAndUser(string, *models.User) (*models.Heartbeat, error)
 	StreamAIActivity(context.Context, time.Time, time.Time, *models.User) iter.Seq2[*models.Heartbeat, error]
 	StreamWithin(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
-	StreamDurationHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)
+	StreamDurationHeartbeats(context.Context, time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) iter.Seq2[*models.Heartbeat, error]
 	StreamWithinExcludingHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)
 	StreamWithinByFilters(time.Time, time.Time, *models.User, map[string][]string) (chan *models.Heartbeat, error)
 	StreamWithinBatched(time.Time, time.Time, *models.User, int) (chan []*models.Heartbeat, error)

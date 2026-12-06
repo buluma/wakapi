@@ -113,34 +113,18 @@ func (r *HeartbeatRepository) StreamWithinExcludingHeartbeats(from, to time.Time
 }
 
 // StreamDurationHeartbeats reads only the dimensions used by duration generation.
-func (r *HeartbeatRepository) StreamDurationHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
-	rows, err := r.durationHeartbeatQuery(from, to, user, exclusions).Select(`
+// Iteration stops at the first read error, which is yielded, so durations are never built from part of the range.
+func (r *HeartbeatRepository) StreamDurationHeartbeats(ctx context.Context, from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) iter.Seq2[*models.Heartbeat, error] {
+	query := r.durationHeartbeatQuery(from, to, user, exclusions).Select(`
 		time, entity, COALESCE(type, ''), COALESCE(category, ''), COALESCE(project, ''),
 		COALESCE(branch, ''), COALESCE(language, ''), COALESCE(editor, ''),
 		COALESCE(ai_model, ''), COALESCE(operating_system, ''), COALESCE(machine, '')
-	`).Rows()
-	if err != nil {
-		return nil, err
-	}
-
-	out := make(chan *models.Heartbeat, 256)
-	go func() {
-		defer close(out)
-		defer rows.Close()
-		for rows.Next() {
-			hb := &models.Heartbeat{UserID: user.ID}
-			if err := rows.Scan(&hb.Time, &hb.Entity, &hb.Type, &hb.Category, &hb.Project,
-				&hb.Branch, &hb.Language, &hb.Editor, &hb.AIModel, &hb.OperatingSystem, &hb.Machine); err != nil {
-				conf.Log().Error("failed to scan duration heartbeat", "user", user.ID, "error", err)
-				continue
-			}
-			out <- hb
-		}
-		if err := rows.Err(); err != nil {
-			conf.Log().Error("failed to stream duration heartbeats", "user", user.ID, "error", err)
-		}
-	}()
-	return out, nil
+	`)
+	return scanRowsWith(ctx, query, func(rows *sql.Rows) (*models.Heartbeat, error) {
+		hb := &models.Heartbeat{UserID: user.ID}
+		return hb, rows.Scan(&hb.Time, &hb.Entity, &hb.Type, &hb.Category, &hb.Project,
+			&hb.Branch, &hb.Language, &hb.Editor, &hb.AIModel, &hb.OperatingSystem, &hb.Machine)
+	})
 }
 
 func (r *HeartbeatRepository) durationHeartbeatQuery(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) *gorm.DB {
