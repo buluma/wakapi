@@ -50,3 +50,17 @@ func TestNewAIReport(t *testing.T) {
 	assert.Equal(t, "main.go", report.Files[1].Name)
 	assert.Equal(t, "other", report.Files[1].Project)
 }
+
+func TestAIReportRecordsReviewOnlyHeartbeats(t *testing.T) {
+	from := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	heartbeats := make(chan *Heartbeat, 4)
+	heartbeats <- &Heartbeat{Time: CustomTime(from), Category: HeartbeatCategoryCodeReviewing, Project: "app"}
+	heartbeats <- &Heartbeat{Time: CustomTime(from), Category: HeartbeatCategoryCodeReviewing, Project: "app"}
+	heartbeats <- &Heartbeat{Time: CustomTime(from), Category: HeartbeatCategoryCodeReviewing}
+	heartbeats <- &Heartbeat{Time: CustomTime(from), Category: "coding", Project: "app"}
+	close(heartbeats)
+
+	report := NewAIReport(from, from.AddDate(0, 0, 1), heartbeats)
+	assert.Equal(t, map[string]int64{"app": 2, "": 1}, report.ReviewHeartbeats)
+	assert.False(t, report.HasData())
+}

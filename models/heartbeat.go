@@ -23,7 +23,8 @@ const (
 
 const (
 	// https://github.com/wakatime/wakatime-cli/blob/5fb9caaef329a697c196ab67747d7875b5749c8b/pkg/heartbeat/category.go#L63-L84
-	HeartbeatCategoryAiCoding = "ai coding"
+	HeartbeatCategoryAiCoding      = "ai coding"
+	HeartbeatCategoryCodeReviewing = "code reviewing"
 )
 
 type HeartbeatExclusionFilter struct {

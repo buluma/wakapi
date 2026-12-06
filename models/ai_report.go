@@ -36,15 +36,16 @@ type AIActivityRank struct {
 
 type AIReport struct {
 	AICodingStats
-	AI, Human    AILineDirection
-	PromptCount  int64
-	PromptChars  int64
-	SessionCount int
-	Monthly      bool
-	Periods      []AIPeriodActivity
-	Models       []AIActivityRank
-	Projects     []AIActivityRank
-	Files        []AIActivityRank
+	AI, Human        AILineDirection
+	PromptCount      int64
+	PromptChars      int64
+	SessionCount     int
+	ReviewHeartbeats map[string]int64 `json:"-"`
+	Monthly          bool
+	Periods          []AIPeriodActivity
+	Models           []AIActivityRank
+	Projects         []AIActivityRank
+	Files            []AIActivityRank
 }
 
 func (r AIReport) HasData() bool {
@@ -60,7 +61,10 @@ func (r AIReport) AveragePromptLength() int64 {
 }
 
 func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
-	report := AIReport{Monthly: to.After(from.AddDate(0, 0, 45))}
+	report := AIReport{
+		Monthly:          to.After(from.AddDate(0, 0, 45)),
+		ReviewHeartbeats: make(map[string]int64),
+	}
 	periods := map[string]*AIPeriodActivity{}
 	models := map[string]*AIActivityRank{}
 	projects := map[string]*AIActivityRank{}
@@ -69,6 +73,9 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	sessions := map[string]struct{}{}
 
 	for hb := range heartbeats {
+		if hb.Category == HeartbeatCategoryCodeReviewing {
+			report.ReviewHeartbeats[hb.Project]++
+		}
 		report.AICodingStats.AddHeartbeat(hb)
 		if hb.AIPromptLength > 0 {
 			report.PromptCount++

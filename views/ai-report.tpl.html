@@ -12,9 +12,9 @@
     </div>
 
     {{ if not .Error }}
+    <div class="ai-report-sections">
     {{ with .Report }}
     {{ if .HasData }}
-    <div class="ai-report-sections">
         <section class="ai-panel" aria-labelledby="ai-attribution-heading">
             <h2 id="ai-attribution-heading">Recorded line changes</h2>
             <dl class="ai-metrics ai-metrics-overview">
@@ -100,11 +100,41 @@
                 {{ if .Files }}{{ template "ai-rankings" .Files }}{{ else }}<p class="text-secondary">No file line changes were recorded.</p>{{ end }}
             </section>
         </div>
-    </div>
     {{ else }}
     <p class="ai-panel text-secondary">No AI activity was recorded for these dates.</p>
     {{ end }}
     {{ end }}
+
+    {{ with .Reviews }}
+        <section class="ai-panel" aria-labelledby="code-review-heading">
+            <h2 id="code-review-heading">Recorded code review</h2>
+            {{ if .Heartbeats }}
+            <dl class="ai-metrics">
+                <div><dt class="text-sm text-secondary">Review time</dt><dd class="ai-metric-value">{{ if .TimeUnavailable }}Unavailable{{ else }}{{ template "code-review-duration" .Duration }}{{ end }}</dd></div>
+                <div><dt class="text-sm text-secondary">Review heartbeats</dt><dd class="ai-metric-value">{{ comma .Heartbeats "" }}</dd></div>
+            </dl>
+            <div class="ai-table-scroll mt-4" tabindex="0" role="region" aria-label="Code review by project">
+                <table class="ai-model-table">
+                    <thead class="text-secondary text-sm">
+                        <tr><th scope="col" class="p-2">Project</th><th scope="col" class="p-2 text-right">Review time</th><th scope="col" class="p-2 text-right">Heartbeats</th></tr>
+                    </thead>
+                    <tbody>
+                        {{ range .Projects }}
+                        <tr class="border-t border-focused">
+                            <th scope="row" class="p-2 font-semibold">{{ if .Name }}{{ .Name }}{{ else }}Unknown project{{ end }}</th>
+                            <td class="p-2 text-right">{{ if $.Reviews.TimeUnavailable }}Unavailable{{ else if and (not .Name) $.User.ExcludeUnknownProjects }}Excluded by project settings{{ else }}{{ template "code-review-duration" .Duration }}{{ end }}</td>
+                            <td class="p-2 text-right">{{ comma .Heartbeats "" }}</td>
+                        </tr>
+                        {{ end }}
+                    </tbody>
+                </table>
+            </div>
+            {{ else }}
+            <p class="text-secondary">No code-review heartbeats were recorded for these dates.</p>
+            {{ end }}
+        </section>
+    {{ end }}
+    </div>
     {{ end }}
 </main>
 {{ template "footer.tpl.html" . }}
@@ -130,3 +160,8 @@
     {{ end }}
 </ol>
 {{ end }}
+
+
+{{ define "code-review-duration" -}}
+{{ if not . }}No timed activity{{ else if lt .Seconds 60.0 }}{{ printf "%.1f s" .Seconds }}{{ else }}{{ duration . }}{{ end }}
+{{- end }}

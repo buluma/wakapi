@@ -240,18 +240,20 @@ func (suite *HeartbeatRepositoryTestSuite) TestDurationHeartbeatProjection() {
 func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
 	from := suite.TestStartTime.Add(96 * time.Hour)
 	to := from.Add(time.Hour)
-	record := func(offset time.Duration, entity string, promptLength, humanLines int) {
+	record := func(offset time.Duration, entity, category string, promptLength, humanLines int) {
 		at := models.CustomTime(from.Add(offset))
 		hb := &models.Heartbeat{
-			UserID: suite.TestUser.ID, Entity: entity, Time: at, CreatedAt: at,
+			UserID: suite.TestUser.ID, Entity: entity, Category: category, Time: at, CreatedAt: at,
 			AIPromptLength: promptLength, HumanLineChanges: humanLines,
 		}
 		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
 	}
-	record(0, "prompt-only", 25, 0)
-	record(time.Minute, "no-telemetry", 0, 0)
-	record(2*time.Minute, "manual-lines", 0, -4)
-	record(time.Hour, "outside-range", 100, 0)
+	record(0, "prompt-only", "", 25, 0)
+	record(time.Minute, "no-telemetry", "", 0, 0)
+	record(2*time.Minute, "manual-lines", "", 0, -4)
+	record(3*time.Minute, "review-only", "code reviewing", 0, 0)
+	record(time.Hour, "outside-range", "", 100, 0)
+	record(time.Hour, "review-outside-range", "code reviewing", 0, 0)
 
 	heartbeats, err := NewHeartbeatRepository(suite.TestDb).StreamAIActivity(from, to, suite.TestUser)
 	suite.Require().NoError(err)
@@ -259,9 +261,11 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
 	for heartbeat := range heartbeats {
 		matched = append(matched, heartbeat)
 	}
-	suite.Require().Len(matched, 2)
+	suite.Require().Len(matched, 3)
 	suite.Equal("prompt-only", matched[0].Entity)
 	suite.Equal(25, matched[0].AIPromptLength)
 	suite.Equal("manual-lines", matched[1].Entity)
 	suite.Equal(-4, matched[1].HumanLineChanges)
+	suite.Equal("review-only", matched[2].Entity)
+	suite.Equal("code reviewing", matched[2].Category)
 }
