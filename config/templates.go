@@ -10,6 +10,8 @@ const (
 	ResetPasswordTemplate = "reset-password.tpl.html"
 	SettingsTemplate      = "settings.tpl.html"
 	SummaryTemplate       = "summary.tpl.html"
+	AIReportTemplate      = "ai-report.tpl.html"
+	InsightsTemplate      = "insights.tpl.html"
 	LeaderboardTemplate   = "leaderboard.tpl.html"
 	ProjectsTemplate      = "projects.tpl.html"
 )

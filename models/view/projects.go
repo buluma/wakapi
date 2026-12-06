@@ -1,30 +1,34 @@
 package view
 
 import (
-	"fmt"
-	"github.com/duke-git/lancet/v2/mathutil"
-	"github.com/duke-git/lancet/v2/slice"
+	"maps"
+	"net/url"
+	"strconv"
+
 	"github.com/muety/wakapi/models"
 	"github.com/muety/wakapi/utils"
-	"image/color"
 )
 
 type ProjectsViewModel struct {
 	SharedLoggedInViewModel
-	Projects   []*models.ProjectStats
-	PageParams *utils.PageParams
-	Query      string
-	maxCount   int64
+	Projects               []*models.ProjectStats
+	PageParams             *utils.PageParams
+	Query                  string
+	DatePicker             ReportDatePicker
+	DateQuery              url.Values
+	SummaryFrom, SummaryTo string
 }
 
 func (s *ProjectsViewModel) LangIcon(lang string) string {
 	return GetLanguageIcon(lang)
 }
 
-func (s *ProjectsViewModel) BackgroundIntensity(idx int) string {
-	maxCount := s.getMaxCount()
-	intensity := float64(s.Projects[idx].Count) / float64(maxCount)
-	return fadeColorToTransparent("#047857", intensity)
+func (s *ProjectsViewModel) MaxHeartbeatCount() int64 {
+	highest := int64(1)
+	for _, project := range s.Projects {
+		highest = max(highest, project.Count)
+	}
+	return highest
 }
 
 func (s *ProjectsViewModel) WithSuccess(m string) *ProjectsViewModel {
@@ -37,21 +41,30 @@ func (s *ProjectsViewModel) WithError(m string) *ProjectsViewModel {
 	return s
 }
 
-func (s *ProjectsViewModel) getMaxCount() int64 {
-	if s.maxCount == 0 {
-		s.maxCount = mathutil.Max(slice.Map[*models.ProjectStats, int64](s.Projects, func(i int, p *models.ProjectStats) int64 {
-			return p.Count
-		})...)
+func (s *ProjectsViewModel) PageLink(page int) string {
+	q := maps.Clone(s.DateQuery)
+	if q == nil {
+		q = make(url.Values)
 	}
-	return mathutil.Max(s.maxCount, 1)
+	q.Set("page", strconv.Itoa(page))
+	if s.Query != "" {
+		q.Set("q", s.Query)
+	}
+	return "projects?" + q.Encode()
 }
 
-func fadeColorToTransparent(colorHex string, transparency float64) string {
-	left := utils.HexToRGBA(colorHex)
-	right := &color.RGBA{R: left.R, G: left.G, B: left.B, A: uint8(transparency * 255)}
-	return fmt.Sprintf("background: transparent; background: linear-gradient(90deg, rgba(%d, %d, %d, 0) 0%%, rgba(%d, %d, %d, 0) 50%%, rgba(%d, %d, %d, %.2f) 100%%);",
-		left.R, left.G, left.B,
-		left.R, left.G, left.B,
-		right.R, right.G, right.B, float32(right.A)/255,
-	)
+func (s *ProjectsViewModel) ClearSearchLink() string {
+	if len(s.DateQuery) == 0 {
+		return "projects"
+	}
+	return "projects?" + s.DateQuery.Encode()
+}
+
+func (s *ProjectsViewModel) ProjectLink(project string) string {
+	q := url.Values{"project": {project}}
+	if s.SummaryFrom != "" {
+		q.Set("from", s.SummaryFrom)
+		q.Set("to", s.SummaryTo)
+	}
+	return "summary?" + q.Encode()
 }

@@ -44,13 +44,15 @@ func NewSummaryHandler(summaryService services.ISummaryService, userService serv
 
 func (h *SummaryHandler) RegisterRoutes(router chi.Router) {
 	r := chi.NewRouter()
-	r.Use(middlewares.NewWebAuthenticateMiddleware(h.userSrvc).
+	auth := middlewares.NewWebAuthenticateMiddleware(h.userSrvc).
 		WithRedirectTarget(defaultErrorRedirectTarget()).
-		WithRedirectErrorMessage("unauthorized").Handler,
-	)
+		WithRedirectErrorMessage("unauthorized").Handler
+	r.Use(auth)
 	r.Get("/", h.GetIndex)
 
 	router.Mount("/summary", r)
+	router.With(auth).Get("/ai", h.GetAIReport)
+	router.With(auth).Get("/insights", h.GetInsights)
 }
 
 func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
@@ -141,12 +143,23 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 		conf.Log().Request(r).Error("failed to load hourly breakdown stats", "error", err)
 	}
 
+	var aiCodingStats *models.AICodingStats
+	if user.HasData {
+		stats, err := h.summarySrvc.GetAICodingStats(summaryParams)
+		if err != nil {
+			conf.Log().Request(r).Error("failed to load AI coding stats", "error", err)
+		} else {
+			aiCodingStats = &stats
+		}
+	}
+
 	vm := view.SummaryViewModel{
 		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
 			SharedViewModel: view.NewSharedViewModel(h.config, nil),
 			User:            user,
 		},
 		AvailableFilters:    availableFilters,
+		AICodingStats:       aiCodingStats,
 		Summary:             summary,
 		SummaryParams:       summaryParams,
 		EditorColors:        su.FilterColors(h.config.App.GetEditorColors(), summary.Editors),

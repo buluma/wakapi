@@ -118,16 +118,9 @@ func (srv *SummaryService) Aliased(from, to time.Time, user *models.User, f type
 
 	// Resolver functions
 	resolveAliases := srv.getAliasResolver(user)
-	resolveAliasesReverse := srv.getAliasReverseResolver(user)
-	resolveProjectLabelsReverse := srv.getProjectLabelsReverseResolver(user)
 
 	// Post-process filters
-	if filters != nil {
-		if !filters.Project.Exists() {
-			filters = filters.WithProjectLabels(resolveProjectLabelsReverse)
-		}
-		filters = filters.WithAliases(resolveAliasesReverse)
-	}
+	filters = srv.resolveFilters(user, filters)
 
 	// Initialize alias resolver service
 	if err := srv.aliasService.InitializeUser(user.ID); err != nil {
@@ -160,6 +153,21 @@ func (srv *SummaryService) Aliased(from, to time.Time, user *models.User, f type
 	srv.userCacheKeys[user.ID].Add(cacheKey)
 	srv.userCacheLock.Unlock()
 	return summary.Sorted().InTZ(user.TZ()), nil
+}
+
+func (srv *SummaryService) GetAICodingStats(params *models.SummaryParams) (models.AICodingStats, error) {
+	filters := srv.resolveFilters(params.User, params.Filters)
+	return srv.heartbeatService.GetAICodingStats(params.From, params.To, params.User, filters)
+}
+
+func (srv *SummaryService) resolveFilters(user *models.User, filters *models.Filters) *models.Filters {
+	if filters == nil {
+		return nil
+	}
+	if !filters.Project.Exists() {
+		filters = filters.WithProjectLabels(srv.getProjectLabelsReverseResolver(user))
+	}
+	return filters.WithAliases(srv.getAliasReverseResolver(user))
 }
 
 func (srv *SummaryService) Retrieve(from, to time.Time, user *models.User, filters *models.Filters, customTimeout *time.Duration) (*models.Summary, error) {

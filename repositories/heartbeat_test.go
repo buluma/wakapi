@@ -80,6 +80,81 @@ func TestHeartbeatRepositoryTestSuite(t *testing.T) {
 	suite.Run(t, new(HeartbeatRepositoryTestSuite))
 }
 
+func (suite *HeartbeatRepositoryTestSuite) TestProjectStatsIncludeActivityWithoutLanguage() {
+	from := suite.TestStartTime.Add(24 * time.Hour)
+	for i, language := range []string{"Go", "", ""} {
+		at := from.Add(time.Duration(i) * time.Minute)
+		hb := &models.Heartbeat{
+			UserID: suite.TestUser.ID, Project: "recent-project", Entity: "test",
+			Language: language, Time: models.CustomTime(at), CreatedAt: models.CustomTime(at),
+		}
+		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
+	}
+	end := from.Add(time.Hour)
+	boundary := &models.Heartbeat{
+		UserID: suite.TestUser.ID, Project: "next-day", Entity: "test",
+		Time: models.CustomTime(end), CreatedAt: models.CustomTime(end),
+	}
+	suite.Require().NoError(suite.TestDb.Create(boundary.Hashed()).Error)
+
+	repo := NewHeartbeatRepository(suite.TestDb)
+	stats, err := repo.GetUserProjectStats(suite.TestUser, from, end)
+	suite.Require().NoError(err)
+	suite.Require().Len(stats, 1)
+	suite.Equal(int64(3), stats[0].Count)
+	suite.Equal("Go", stats[0].TopLanguage)
+	suite.True(stats[0].Last.T().Equal(from.Add(2 * time.Minute)))
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_GetAICodingStats() {
+	db := suite.TestDb
+	from := suite.TestStartTime.Add(time.Hour)
+	to := from.Add(time.Hour)
+	otherUser := &models.User{ID: "other-ai-user"}
+	suite.Require().NoError(db.Create(otherUser).Error)
+
+	for _, entry := range []struct {
+		user     *models.User
+		at       time.Time
+		project  string
+		category string
+		lines    int
+	}{
+		{suite.TestUser, from, "app", "ai coding", 3},
+		{suite.TestUser, from.Add(time.Minute), "app", "coding", 0},
+		{suite.TestUser, from.Add(time.Minute), "other", "ai coding", 99},
+		{suite.TestUser, to, "app", "ai coding", 99},
+		{otherUser, from, "app", "ai coding", 99},
+	} {
+		hb := &models.Heartbeat{
+			UserID: entry.user.ID, Entity: "file", Project: entry.project, Category: entry.category,
+			Time: models.CustomTime(entry.at), CreatedAt: models.CustomTime(entry.at), AILineChanges: entry.lines,
+		}
+		if entry.category == "coding" {
+			hb.HumanLineChanges = 4
+		} else {
+			hb.AIInputTokens = 2_100_000_000
+			hb.AICachedInputTokens = 20
+			hb.AIOutputTokens = 30
+		}
+		hb.Hashed()
+		suite.Require().NoError(db.Create(hb).Error)
+	}
+
+	repo := NewHeartbeatRepository(db)
+	stats, err := repo.GetAICodingStats(from, to, suite.TestUser, map[string][]string{"project": {"app"}})
+	suite.Require().NoError(err)
+	suite.Equal(models.AICodingStats{AILineChanges: 3, HumanLineChanges: 4, AIInputTokens: 2_100_000_000, AICachedInputTokens: 20, AIOutputTokens: 30}, stats)
+
+	stats, err = repo.GetAICodingStats(from, to, suite.TestUser, nil)
+	suite.Require().NoError(err)
+	suite.Equal(int64(4_200_000_000), stats.AIInputTokens)
+
+	empty, err := repo.GetAICodingStats(from, to, suite.TestUser, map[string][]string{"project": {"missing"}})
+	suite.Require().NoError(err)
+	suite.False(empty.HasData())
+}
+
 func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_StreamWithinExcludingHeartbeats() {
 	entities := suite.streamEntitiesExcluding(models.ExcludeFromDurations)
 
@@ -111,4 +186,82 @@ func (suite *HeartbeatRepositoryTestSuite) streamEntitiesExcluding(exclusions []
 		entities = append(entities, h.Entity)
 	}
 	return entities
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestAILineChangesByModel() {
+	from := suite.TestStartTime.Add(72 * time.Hour)
+	to := from.Add(time.Hour)
+	for _, sample := range []struct {
+		at        time.Time
+		model     string
+		ai, human int
+	}{
+		{from, " model-a ", 8, 0},
+		{from.Add(time.Minute), "model-a", -8, 0},
+		{from.Add(2 * time.Minute), "", 0, -3},
+		{from.Add(3 * time.Minute), "model-b", 0, 0},
+		{to, "model-b", 10, 12},
+	} {
+		hb := &models.Heartbeat{
+			UserID: suite.TestUser.ID, Time: models.CustomTime(sample.at), CreatedAt: models.CustomTime(sample.at),
+			Entity: "insights.sql", AIModel: sample.model, AILineChanges: sample.ai, HumanLineChanges: sample.human,
+		}
+		hb.Hashed()
+		suite.Require().NoError(suite.TestDb.Create(hb).Error)
+	}
+
+	repo := NewHeartbeatRepository(suite.TestDb)
+	rows, err := repo.GetAILineChangesByModel(from, to, suite.TestUser)
+	suite.Require().NoError(err)
+	suite.ElementsMatch([]models.AILineChangesByModel{
+		{HumanLineChanges: -3, HumanReports: 1},
+		{AIModel: "model-a", AIReports: 2},
+	}, rows)
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestDurationHeartbeatProjection() {
+	from := suite.TestStartTime.Add(-time.Minute)
+	to := suite.TestStartTime.Add(time.Hour)
+	repo := NewHeartbeatRepository(suite.TestDb)
+	all, err := repo.StreamWithinExcludingHeartbeats(from, to, suite.TestUser, models.ExcludeFromDurations)
+	suite.Require().NoError(err)
+	projected, err := repo.StreamDurationHeartbeats(from, to, suite.TestUser, models.ExcludeFromDurations)
+	suite.Require().NoError(err)
+	var expected, actual []*models.Duration
+	for heartbeat := range all {
+		expected = append(expected, models.NewDurationFromHeartbeat(heartbeat))
+	}
+	for heartbeat := range projected {
+		actual = append(actual, models.NewDurationFromHeartbeat(heartbeat))
+	}
+	suite.Equal(expected, actual)
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
+	from := suite.TestStartTime.Add(96 * time.Hour)
+	to := from.Add(time.Hour)
+	record := func(offset time.Duration, entity string, promptLength, humanLines int) {
+		at := models.CustomTime(from.Add(offset))
+		hb := &models.Heartbeat{
+			UserID: suite.TestUser.ID, Entity: entity, Time: at, CreatedAt: at,
+			AIPromptLength: promptLength, HumanLineChanges: humanLines,
+		}
+		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
+	}
+	record(0, "prompt-only", 25, 0)
+	record(time.Minute, "no-telemetry", 0, 0)
+	record(2*time.Minute, "manual-lines", 0, -4)
+	record(time.Hour, "outside-range", 100, 0)
+
+	heartbeats, err := NewHeartbeatRepository(suite.TestDb).StreamAIActivity(from, to, suite.TestUser)
+	suite.Require().NoError(err)
+	var matched []*models.Heartbeat
+	for heartbeat := range heartbeats {
+		matched = append(matched, heartbeat)
+	}
+	suite.Require().Len(matched, 2)
+	suite.Equal("prompt-only", matched[0].Entity)
+	suite.Equal(25, matched[0].AIPromptLength)
+	suite.Equal("manual-lines", matched[1].Entity)
+	suite.Equal(-4, matched[1].HumanLineChanges)
 }

@@ -1,0 +1,204 @@
+#insights {
+    --insights-gap: clamp(.85rem, 2vw, 1.25rem);
+    --insights-border: rgb(var(--foreground) / .1);
+    --insights-accent: #66c9a6;
+    --insights-cell: 11px;
+    --insights-pitch: 14px;
+    display: grid;
+    align-content: start;
+    gap: var(--insights-gap);
+    min-width: 0;
+}
+
+.insights-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .75rem;
+    justify-content: space-between;
+}
+
+.insights-header h1 {
+    margin-bottom: .35rem;
+}
+
+.insights-year summary {
+    cursor: pointer;
+    width: fit-content;
+}
+
+.insights-grid {
+    display: grid;
+    gap: var(--insights-gap);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.insights-card {
+    min-width: 0;
+    padding: clamp(1rem, 2vw, 1.35rem);
+    background: rgb(var(--card));
+    border: 1px solid var(--insights-border);
+    border-radius: .65rem;
+}
+
+.insights-card h2 {
+    margin-bottom: .85rem;
+    color: rgb(var(--primary));
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+.insights-stats dt,
+.insights-coding dt,
+.insights-stats .insights-caption {
+    color: rgb(var(--secondary));
+    font-size: .85rem;
+}
+
+.insights-stats dd,
+.insights-coding dd {
+    margin-top: .35rem;
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.insights-activity {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 960px) {
+    .insights-activity {
+        grid-template-columns: minmax(0, 2.35fr) minmax(0, 1fr);
+    }
+}
+
+.insights-year + .insights-year {
+    margin-top: .8rem;
+    padding-top: .65rem;
+    border-top: 1px solid var(--insights-border);
+}
+
+.insights-selected-day {
+    display: block;
+    margin-top: .35rem;
+}
+
+.insights-scroll {
+    overflow-x: auto;
+    padding: .25rem 0;
+}
+
+.insights-months,
+.insights-calendar {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--insights-cell);
+    gap: calc(var(--insights-pitch) - var(--insights-cell));
+    width: max-content;
+}
+
+.insights-months {
+    margin-block: .25rem .4rem;
+    font-size: .65rem;
+    color: rgb(var(--secondary));
+}
+
+.insights-calendar {
+    grid-template-rows: repeat(7, var(--insights-cell));
+    padding: 2px;
+}
+
+.insights-day {
+    display: inline-block;
+    width: var(--insights-cell);
+    height: var(--insights-cell);
+    border-radius: 2px;
+    background: rgb(var(--foreground) / .14);
+}
+
+.insights-day[data-level="outside"] {
+    background: transparent;
+    border: 1px dashed rgb(var(--foreground) / .2);
+}
+
+.insights-day[data-level="1"] { background: #2b634f; }
+.insights-day[data-level="2"] { background: #398b6c; }
+.insights-day[data-level="3"] { background: #52ab88; }
+.insights-day[data-level="4"] { background: var(--insights-accent); }
+
+button.insights-day {
+    cursor: pointer;
+}
+
+button.insights-day:focus-visible,
+button.insights-day:hover {
+    outline: 1px solid rgb(var(--foreground));
+    outline-offset: 1px;
+}
+
+.insights-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    margin-top: .55rem;
+}
+
+.insights-ranks {
+    display: grid;
+    gap: .65rem;
+}
+
+.insights-ranks > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: .3rem .5rem;
+    font-size: .85rem;
+}
+
+.insights-ranks dt {
+    overflow-wrap: anywhere;
+}
+
+.insights-ranks dd {
+    color: rgb(var(--secondary));
+}
+
+.insights-rank-track {
+    grid-column: 1 / -1;
+    display: block;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgb(var(--foreground) / .09);
+}
+
+.insights-rank-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--insights-accent);
+}
+
+.insights-models-heading {
+    margin-block: 1.2rem .35rem;
+    font-weight: 600;
+}
+
+.insights-models {
+    width: 100%;
+    text-align: left;
+    font-size: .85rem;
+}
+
+.insights-models th,
+.insights-models td {
+    padding: .45rem .65rem .45rem 0;
+    border-bottom: 1px solid var(--insights-border);
+}
+
+.insights-models th[scope="row"] {
+    overflow-wrap: anywhere;
+    font-weight: 400;
+}

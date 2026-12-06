@@ -176,14 +176,18 @@ func (srv *HeartbeatService) StreamAllWithin(from, to time.Time, user *models.Us
 	return srv.augmentedAsync(c, languageMapping)
 }
 
+func (srv *HeartbeatService) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
+	return srv.repository.StreamAIActivity(from, to, user)
+}
+
 func (srv *HeartbeatService) StreamAllWithinRaw(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
 	return srv.repository.StreamWithin(from, to, user) // no augmentation
 }
 
-// StreamAllWithinExcludingHeartbeats streams heartbeats within the given interval without augmenting them,
+// StreamAllWithinExcludingHeartbeats streams the raw dimensions needed for durations,
 // excluding heartbeats matching any of the given exclusions (see models.ExcludeFromDurations).
 func (srv *HeartbeatService) StreamAllWithinExcludingHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
-	return srv.repository.StreamWithinExcludingHeartbeats(from, to, user, exclusions) // no augmentation
+	return srv.repository.StreamDurationHeartbeats(from, to, user, exclusions)
 }
 
 func (srv *HeartbeatService) GetAllWithinByFilters(from, to time.Time, user *models.User, filters *models.Filters) ([]*models.Heartbeat, error) {
@@ -205,6 +209,42 @@ func (srv *HeartbeatService) StreamAllWithinByFilters(from, to time.Time, user *
 		return nil, err
 	}
 	return srv.augmentedAsync(c, languageMapping)
+}
+
+func (srv *HeartbeatService) GetAILineChangesByModel(from, to time.Time, user *models.User) ([]models.AILineChangesByModel, error) {
+	return srv.repository.GetAILineChangesByModel(from, to, user)
+}
+
+func (srv *HeartbeatService) GetAICodingStats(from, to time.Time, user *models.User, filters *models.Filters) (models.AICodingStats, error) {
+	if filters == nil {
+		return srv.repository.GetAICodingStats(from, to, user, nil)
+	}
+
+	if filters.Language.Exists() {
+		mappings, err := srv.languageMappingSrvc.ResolveByUser(user.ID)
+		if err != nil {
+			return models.AICodingStats{}, err
+		}
+		if len(mappings) > 0 {
+			// Apply the language filter after mapping file extensions, as the dashboard does.
+			otherFilters := *filters
+			otherFilters.Language = nil
+			heartbeats, err := srv.repository.StreamWithinByFilters(from, to, user, srv.filtersToColumnMap(&otherFilters))
+			if err != nil {
+				return models.AICodingStats{}, err
+			}
+			var stats models.AICodingStats
+			for hb := range heartbeats {
+				hb.Augment(mappings)
+				if filters.Language.MatchAny(hb.Language) {
+					stats.AddHeartbeat(hb)
+				}
+			}
+			return stats, nil
+		}
+	}
+
+	return srv.repository.GetAICodingStats(from, to, user, srv.filtersToColumnMap(filters))
 }
 
 func (srv *HeartbeatService) GetLatestByUser(user *models.User, skipCache bool) (*models.Heartbeat, error) {

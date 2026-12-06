@@ -72,16 +72,19 @@ func (srv *ProjectService) GetUserProjectStats(user *models.User, from, to time.
 	}
 
 	cacheKey := fmt.Sprintf("project_stats_%s_%d_%d_%d_%d_%s", user.ID, from.Unix(), to.Unix(), limit, offset, search)
+	unpaginatedCacheKey := fmt.Sprintf("project_stats_%s_%d_%d_%d_%d_", user.ID, from.Unix(), to.Unix(), math.MaxInt32, 0)
 	if item := srv.cache.Get(cacheKey); item != nil && !skipCache {
 		return item.Value().([]*models.ProjectStats), nil
 	} else if search == "" {
-		if item := srv.cache.Get(fmt.Sprintf("project_stats_%s_%d_%d_%d_%d_", user.ID, from.Unix(), to.Unix(), math.MaxInt32, 0)); item != nil && !skipCache {
+		if item := srv.cache.Get(unpaginatedCacheKey); item != nil && !skipCache {
 			return utils.SubSlice[*models.ProjectStats](item.Value().([]*models.ProjectStats), uint(offset), uint(offset+limit)), nil
 		}
 	}
 
-	if to.IsZero() {
-		to = time.Now()
+	cacheTTL := 12 * time.Hour
+	if now := time.Now(); to.IsZero() || to.After(now) {
+		to = now
+		cacheTTL = time.Minute
 	}
 
 	rawResults, err := srv.repository.GetUserProjectStats(user, from, to)
@@ -136,9 +139,9 @@ func (srv *ProjectService) GetUserProjectStats(user *models.User, from, to time.
 
 	paginatedResults := utils.SubSlice[*models.ProjectStats](aggregatedResults, uint(offset), uint(offset+limit))
 
-	srv.cache.Set(cacheKey, paginatedResults, 12*time.Hour)
+	srv.cache.Set(cacheKey, paginatedResults, cacheTTL)
 	if search == "" && (limit != math.MaxInt32 || offset != 0) {
-		srv.cache.Set(fmt.Sprintf("project_stats_%s_%d_%d_%d_%d_", user.ID, from.Unix(), to.Unix(), math.MaxInt32, 0), aggregatedResults, 12*time.Hour)
+		srv.cache.Set(unpaginatedCacheKey, aggregatedResults, cacheTTL)
 	}
 
 	go srv.populateUniqueUserProjects(user.ID)

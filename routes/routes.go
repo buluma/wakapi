@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"strings"
 
+	"github.com/duke-git/lancet/v2/formatter"
 	"github.com/duke-git/lancet/v2/strutil"
 	"github.com/muety/wakapi/helpers"
 
@@ -29,6 +30,7 @@ func DefaultTemplateFuncs() template.FuncMap {
 		"simpledate":     helpers.FormatDate,
 		"simpledatetime": helpers.FormatDateTime,
 		"duration":       helpers.FmtWakatimeDuration,
+		"comma":          formatter.Comma[int64],
 		"floordate":      datetime.BeginOfDay,
 		"ceildate":       utils.CeilDate,
 		"title":          strings.Title,
