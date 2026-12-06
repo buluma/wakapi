@@ -1,6 +1,9 @@
 package routes
 
 import (
+	"context"
+	"errors"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +13,7 @@ import (
 	"github.com/muety/wakapi/middlewares"
 	"github.com/muety/wakapi/mocks"
 	"github.com/muety/wakapi/models"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -79,9 +83,9 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			heartbeatService := new(mocks.HeartbeatServiceMock)
 			durationService := new(mocks.DurationServiceMock)
 			aliasService := new(mocks.AliasServiceMock)
-			stream := make(chan *models.Heartbeat, 2)
+			var stream []*models.Heartbeat
 			if tc.heartbeat != nil {
-				stream <- tc.heartbeat
+				stream = append(stream, tc.heartbeat)
 				var durations models.Durations
 				if tc.duration != nil {
 					durations = append(durations, tc.duration)
@@ -93,11 +97,10 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 				}
 			}
 			if tc.linked {
-				stream <- &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryAiCoding, AISession: "session", Time: models.CustomTime(from)}
+				stream = append(stream, &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryAiCoding, AISession: "session", Time: models.CustomTime(from)})
 			}
-			close(stream)
 			heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(from)}, nil).Once()
-			heartbeatService.On("StreamAIActivity", from, to, user).Return(stream, nil).Once()
+			heartbeatService.On("StreamAIActivity", mock.Anything, from, to, user).Return(aiActivity(stream, nil)).Once()
 
 			handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService)
 			httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,4 +121,52 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			aliasService.AssertExpectations(t)
 		})
 	}
+}
+
+// aiActivity yields heartbeats and then err, when one is given.
+func aiActivity(heartbeats []*models.Heartbeat, err error) iter.Seq2[*models.Heartbeat, error] {
+	return func(yield func(*models.Heartbeat, error) bool) {
+		for _, heartbeat := range heartbeats {
+			if !yield(heartbeat, nil) {
+				return
+			}
+		}
+		if err != nil {
+			yield(nil, err)
+		}
+	}
+}
+
+func TestAIReportShowsErrorWhenActivityStreamFails(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	config.Set(config.Empty())
+	Init()
+
+	user := &models.User{ID: "reviewer", Location: "UTC"}
+	from := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 1)
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(from)}, nil).Once()
+	partial := []*models.Heartbeat{{Project: "partial-repo", Category: models.HeartbeatCategoryCodeReviewing, Time: models.CustomTime(from)}}
+	heartbeatService.On("StreamAIActivity", mock.MatchedBy(func(ctx context.Context) bool { return ctx != nil }), from, to, user).
+		Return(aiActivity(partial, errors.New("scan failed"))).Once()
+
+	handler := NewSummaryHandler(nil, nil, heartbeatService, new(mocks.DurationServiceMock), new(mocks.AliasServiceMock))
+	httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		middlewares.SetPrincipal(r, user)
+		handler.GetAIReport(w, r)
+	}))
+	response := httptest.NewRecorder()
+	httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/ai?range=custom&start=2025-01-01&end=2025-01-01", nil))
+
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+	body := response.Body.String()
+	require.Contains(t, body, "activity is temporarily unavailable.")
+	require.NotContains(t, body, "Recorded code review", "a failed read must not render the report sections")
+	require.NotContains(t, body, "partial-repo", "a failed read must not render partial results")
+	heartbeatService.AssertExpectations(t)
 }
