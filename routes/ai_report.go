@@ -70,10 +70,10 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 	} else {
 		vm.Report = models.NewAIReport(window.Start, window.End, heartbeats)
 		if len(vm.Report.ReviewHeartbeats) > 0 {
-			// Generate durations before applying the category filter so adjacent coding activity
-			// still bounds the time attributed to a review heartbeat.
+			// Reuse cached review durations. The duration service generates any
+			// missing tail before applying the category filter.
 			durations, err := h.durationSrvc.Get(window.Start, window.End, user,
-				models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing), nil, true)
+				models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing), nil, false)
 			if err != nil {
 				conf.Log().Request(r).Error("failed to load code review durations", "error", err)
 			}

@@ -76,6 +76,9 @@ func TestAIReportReviewAttribution(t *testing.T) {
 		{Category: review, Project: "repo-a", AISession: "unknown"},
 		{Category: review, Project: "repo-a"},
 		{Category: review, AISession: "missing-project"},
+		{Category: review, Project: "repo-a ", AISession: "shared"},
+		{Category: review, Project: "repo-a", AISession: "shared "},
+		{Category: review, Project: "repo-a", AISession: " "},
 		{Category: ai, Project: "repo-a", AISession: "shared"},
 		{Category: ai, Project: "repo-a", AISession: "shared"},
 		{Category: ai, Project: "repo-b", AISession: "shared"},
@@ -92,8 +95,8 @@ func TestAIReportReviewAttribution(t *testing.T) {
 	assert.Equal(t, 2, report.SessionCount)
 	assert.Equal(t, ReviewAttribution{
 		EligibleSessions: 2, ReviewedSessions: 1,
-		LinkedHeartbeats: 2, UnattributedHeartbeats: 4,
+		LinkedHeartbeats: 2, UnattributedHeartbeats: 7,
 	}, report.ReviewAttribution)
 	assert.Equal(t, 50.0, report.ReviewAttribution.ReviewRate())
-	assert.InDelta(t, 100.0/3, report.ReviewAttribution.LinkCoverage(), 0.001)
+	assert.InDelta(t, 200.0/9, report.ReviewAttribution.LinkCoverage(), 0.001)
 }

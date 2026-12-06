@@ -199,6 +199,11 @@ func (h *Heartbeat) Hashed() *Heartbeat {
 	if err != nil {
 		slog.Error("CRITICAL ERROR: failed to hash struct", "error", err)
 	}
+	// Explicit reviews for different sessions can share a file and timestamp.
+	// Automatic reviews keep their legacy deduplication keys.
+	if h.Category == HeartbeatCategoryCodeReviewing && strings.TrimSpace(h.AISession) != "" {
+		hash = xxhash.Sum64String(fmt.Sprintf("%x:review:%s", hash, h.AISession))
+	}
 	// Preserve existing deduplication keys for ordinary heartbeats. An enriched
 	// heartbeat replaces its ordinary counterpart. The outcome and session identify
 	// retries of that enriched heartbeat.

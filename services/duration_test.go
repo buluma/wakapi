@@ -1125,3 +1125,23 @@ func streamSlice[T any](data []T) chan T {
 	}()
 	return c
 }
+
+func (suite *DurationServiceTestSuite) TestDurationService_Get_CachedReviewCategory() {
+	sut := NewDurationService(suite.DurationRepository, suite.HeartbeatService, suite.UserService, suite.LanguageMappingService)
+	from := suite.TestStartTime
+	to := from.Add(time.Hour)
+	review := &models.Duration{
+		UserID: TestUserId, Project: TestProject1, Category: models.HeartbeatCategoryCodeReviewing,
+		Time: models.CustomTime(from), Duration: 2 * time.Minute,
+	}
+	latest := &models.Duration{Time: models.CustomTime(to)}
+	filters := models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing)
+	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser,
+		map[string][]string{"category": {models.HeartbeatCategoryCodeReviewing}}).Return([]*models.Duration{review}, nil).Once()
+	suite.DurationRepository.On("GetLatestByUser", suite.TestUser).Return(latest, nil).Once()
+
+	durations, err := sut.Get(from, to, suite.TestUser, filters, nil, false)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), models.Durations{review}, durations)
+	suite.HeartbeatService.AssertNotCalled(suite.T(), "StreamAllWithinExcludingHeartbeats", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}

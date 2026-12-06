@@ -2,7 +2,7 @@
 
 Wakapi counts a code review toward an AI session when a client sends a `code reviewing` heartbeat with the exact `project` and `ai_session` values of an `ai coding` heartbeat for the same account. An editor or agent with access to the original session ID can send the event after the user explicitly records the review. An app that sees the review context but lacks the session ID needs the user to choose which session they reviewed.
 
-Send the event to the configured Wakapi server through the existing authenticated heartbeat API, such as `POST /api/compat/wakatime/v1/users/current/heartbeats.bulk`. This example uses a placeholder Unix timestamp and session ID. Clients must send the actual review timestamp and copy the original project and session ID.
+Send the event to the configured Wakapi server through the existing authenticated heartbeat API, such as `POST /api/compat/wakatime/v1/users/current/heartbeats.bulk`. This example uses a placeholder Unix timestamp and session ID. Clients must send the actual review timestamp and copy the original project and session ID exactly, including any spaces in those identifiers.
 
 ```json
 [
