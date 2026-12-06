@@ -58,15 +58,20 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 		heartbeat *models.Heartbeat
 		duration  *models.Duration
 		want      []string
+		excluded  bool
 	}{
 		{name: "review only", heartbeat: &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing},
 			duration: &models.Duration{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing, Duration: 2 * time.Minute},
 			want:     []string{"Review heartbeats", "0 hrs 2 mins", "Repo"}},
 		{name: "isolated heartbeat", heartbeat: &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing},
 			want: []string{"Review heartbeats", "No timed activity", "Repo"}},
+		{name: "unknown project excluded from timed activity",
+			heartbeat: &models.Heartbeat{Category: models.HeartbeatCategoryCodeReviewing},
+			want:      []string{"Unknown project", "Excluded by project settings"}, excluded: true},
 		{name: "empty range", want: []string{"No code-review heartbeats were recorded for these dates."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			user.ExcludeUnknownProjects = tc.excluded
 			heartbeatService := new(mocks.HeartbeatServiceMock)
 			durationService := new(mocks.DurationServiceMock)
 			aliasService := new(mocks.AliasServiceMock)
@@ -78,8 +83,10 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 					durations = append(durations, tc.duration)
 				}
 				filters := models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing)
-				durationService.On("Get", from, to, user, filters, (*time.Duration)(nil), true).Return(durations, nil).Once()
-				aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "repo").Return("Repo", nil).Once()
+				durationService.On("Get", from, to, user, filters, (*time.Duration)(nil), false).Return(durations, nil).Once()
+				if tc.heartbeat.Project != "" {
+					aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "repo").Return("Repo", nil).Once()
+				}
 			}
 			close(stream)
 			heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(from)}, nil).Once()
