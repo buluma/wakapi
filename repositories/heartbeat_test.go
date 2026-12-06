@@ -1,6 +1,8 @@
 package repositories
 
 import (
+	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -255,12 +257,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
 	record(time.Hour, "outside-range", "", "", 100, 0)
 	record(time.Hour, "review-outside-range", "code reviewing", "outside-session", 0, 0)
 
-	heartbeats, err := NewHeartbeatRepository(suite.TestDb).StreamAIActivity(from, to, suite.TestUser)
-	suite.Require().NoError(err)
-	var matched []*models.Heartbeat
-	for heartbeat := range heartbeats {
-		matched = append(matched, heartbeat)
-	}
+	matched := suite.collectAIActivity(NewHeartbeatRepository(suite.TestDb), from, to)
 	suite.Require().Len(matched, 3)
 	suite.Equal("prompt-only", matched[0].Entity)
 	suite.Equal(25, matched[0].AIPromptLength)
@@ -285,10 +282,8 @@ func (suite *HeartbeatRepositoryTestSuite) TestExplicitReviewSessionsPersistInde
 	suite.Require().NoError(repo.InsertBatch([]*models.Heartbeat{
 		record(""), record("first"), record("second"), record("first"),
 	}))
-	stream, err := repo.StreamAIActivity(from, from.Add(time.Second), suite.TestUser)
-	suite.Require().NoError(err)
 	var sessions []string
-	for heartbeat := range stream {
+	for _, heartbeat := range suite.collectAIActivity(repo, from, from.Add(time.Second)) {
 		sessions = append(sessions, heartbeat.AISession)
 	}
 	suite.ElementsMatch([]string{"", "first", "second"}, sessions)
@@ -314,12 +309,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityExplicitFollowUp(
 	repo := NewHeartbeatRepository(suite.TestDb)
 	suite.Require().NoError(repo.InsertBatch([]*models.Heartbeat{plain, observed, record(from, "file.go", &no),
 		record(from.Add(time.Minute), "second.go", &yes), record(to, "outside.go", &yes)}))
-	result, err := repo.StreamAIActivity(from, to, suite.TestUser)
-	suite.Require().NoError(err)
-	var streamed []*models.Heartbeat
-	for heartbeat := range result {
-		streamed = append(streamed, heartbeat)
-	}
+	streamed := suite.collectAIActivity(repo, from, to)
 	suite.Require().Len(streamed, 3)
 	var outcomes = make(map[string]*bool)
 	absent := 0
@@ -333,4 +323,89 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityExplicitFollowUp(
 	}
 	suite.Equal(1, absent)
 	suite.Equal(map[string]*bool{"file.go": &no, "second.go": &yes}, outcomes)
+}
+
+func (suite *HeartbeatRepositoryTestSuite) collectAIActivity(repo *HeartbeatRepository, from, to time.Time) []*models.Heartbeat {
+	var heartbeats []*models.Heartbeat
+	for heartbeat, err := range repo.StreamAIActivity(context.Background(), from, to, suite.TestUser) {
+		suite.Require().NoError(err)
+		heartbeats = append(heartbeats, heartbeat)
+	}
+	return heartbeats
+}
+
+// recordAIActivity stores count AI heartbeats one minute apart, starting at from.
+func (suite *HeartbeatRepositoryTestSuite) recordAIActivity(from time.Time, prefix string, count int) {
+	var heartbeats []*models.Heartbeat
+	for i := range count {
+		at := models.CustomTime(from.Add(time.Duration(i) * time.Minute))
+		heartbeats = append(heartbeats, (&models.Heartbeat{
+			UserID: suite.TestUser.ID, Entity: fmt.Sprintf("%s-%d", prefix, i), AISession: prefix, AILineChanges: 1,
+			Time: at, CreatedAt: at,
+		}).Hashed())
+	}
+	suite.Require().NoError(NewHeartbeatRepository(suite.TestDb).InsertBatch(heartbeats))
+}
+
+func (suite *HeartbeatRepositoryTestSuite) requireNoOpenRows() {
+	sqlDB, err := suite.TestDb.DB()
+	suite.Require().NoError(err)
+	suite.Zero(sqlDB.Stats().InUse, "the AI activity read must release its connection")
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivitySurfacesScanErrors() {
+	from := suite.TestStartTime.Add(168 * time.Hour)
+	suite.recordAIActivity(from, "scan-error", 3)
+	// SQLite keeps the text as written, so scanning it into an int fails on the second row only.
+	suite.Require().NoError(suite.TestDb.Exec("UPDATE heartbeats SET ai_input_tokens = 'not-a-number' WHERE entity = ?", "scan-error-1").Error)
+
+	var entities []string
+	var streamErr error
+	for heartbeat, err := range NewHeartbeatRepository(suite.TestDb).StreamAIActivity(context.Background(), from, from.Add(time.Hour), suite.TestUser) {
+		if err != nil {
+			streamErr = err
+			continue
+		}
+		entities = append(entities, heartbeat.Entity)
+	}
+	suite.Error(streamErr)
+	suite.Equal([]string{"scan-error-0"}, entities, "rows after a failed scan must not be reported as success")
+	suite.requireNoOpenRows()
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityCancellationReleasesRows() {
+	from := suite.TestStartTime.Add(192 * time.Hour)
+	suite.recordAIActivity(from, "cancelled", 5)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var entities []string
+	var streamErr error
+	for heartbeat, err := range NewHeartbeatRepository(suite.TestDb).StreamAIActivity(ctx, from, from.Add(time.Hour), suite.TestUser) {
+		if err != nil {
+			streamErr = err
+			continue
+		}
+		entities = append(entities, heartbeat.Entity)
+		cancel()
+	}
+	suite.ErrorIs(streamErr, context.Canceled)
+	suite.Equal([]string{"cancelled-0"}, entities)
+	suite.requireNoOpenRows()
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityEarlyStopReleasesRows() {
+	from := suite.TestStartTime.Add(216 * time.Hour)
+	suite.recordAIActivity(from, "early-stop", 5)
+
+	var entities []string
+	for heartbeat, err := range NewHeartbeatRepository(suite.TestDb).StreamAIActivity(context.Background(), from, from.Add(time.Hour), suite.TestUser) {
+		suite.Require().NoError(err)
+		entities = append(entities, heartbeat.Entity)
+		if len(entities) == 2 {
+			break
+		}
+	}
+	suite.Equal([]string{"early-stop-0", "early-stop-1"}, entities, "rows must keep their time order")
+	suite.requireNoOpenRows()
 }

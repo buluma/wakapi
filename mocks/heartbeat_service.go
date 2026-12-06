@@ -1,6 +1,8 @@
 package mocks
 
 import (
+	"context"
+	"iter"
 	"time"
 
 	"github.com/muety/wakapi/models"
@@ -53,10 +55,9 @@ func (m *HeartbeatServiceMock) GetAllWithin(time time.Time, time2 time.Time, use
 	return args.Get(0).([]*models.Heartbeat), args.Error(1)
 }
 
-func (m *HeartbeatServiceMock) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
-	args := m.Called(from, to, user)
-	heartbeats, _ := args.Get(0).(chan *models.Heartbeat)
-	return heartbeats, args.Error(1)
+func (m *HeartbeatServiceMock) StreamAIActivity(ctx context.Context, from, to time.Time, user *models.User) iter.Seq2[*models.Heartbeat, error] {
+	args := m.Called(ctx, from, to, user)
+	return args.Get(0).(iter.Seq2[*models.Heartbeat, error])
 }
 
 func (m *HeartbeatServiceMock) StreamAllWithin(t time.Time, t2 time.Time, u *models.User) (chan *models.Heartbeat, error) {

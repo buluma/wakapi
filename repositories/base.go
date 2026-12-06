@@ -1,8 +1,10 @@
 package repositories
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"iter"
 	"strings"
 	"time"
 
@@ -126,6 +128,40 @@ func insertBatch[T any](data []T, model T, db *gorm.DB) error {
 		return err
 	}
 	return nil
+}
+
+// scanRowsSeq runs query when iterated and yields one row at a time. Unlike streamRows,
+// it stops at the first scan, driver or context error and yields it, so callers can tell
+// a complete result from a partial one. The rows and their connection are released when
+// the caller stops early, ctx is done or the rows run out.
+func scanRowsSeq[T any](ctx context.Context, db *gorm.DB, query *gorm.DB) iter.Seq2[*T, error] {
+	return func(yield func(*T, error) bool) {
+		rows, err := query.WithContext(ctx).Rows()
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			// database/sql closes the rows asynchronously on cancellation, so check here
+			// to stop at the next row rather than whenever that close lands.
+			if err := ctx.Err(); err != nil {
+				yield(nil, err)
+				return
+			}
+			var item T
+			if err := db.ScanRows(rows, &item); err != nil {
+				yield(nil, err)
+				return
+			}
+			if !yield(&item, nil) {
+				return
+			}
+		}
+		if err := rows.Err(); err != nil {
+			yield(nil, err)
+		}
+	}
 }
 
 func streamRows[T any](rows *sql.Rows, channel chan *T, db *gorm.DB, onErr func(error)) {

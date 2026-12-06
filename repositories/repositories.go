@@ -1,6 +1,8 @@
 package repositories
 
 import (
+	"context"
+	"iter"
 	"time"
 
 	"gorm.io/gorm"
@@ -42,7 +44,7 @@ type IHeartbeatRepository interface {
 	GetRangeByUser(*models.User) (*models.RangeByUser, error)
 	GetLatestByUser(*models.User) (*models.Heartbeat, error)
 	GetLatestByOriginAndUser(string, *models.User) (*models.Heartbeat, error)
-	StreamAIActivity(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
+	StreamAIActivity(context.Context, time.Time, time.Time, *models.User) iter.Seq2[*models.Heartbeat, error]
 	StreamWithin(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
 	StreamDurationHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)
 	StreamWithinExcludingHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)

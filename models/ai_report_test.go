@@ -1,6 +1,8 @@
 package models
 
 import (
+	"errors"
+	"iter"
 	"testing"
 	"time"
 
@@ -28,7 +30,8 @@ func TestNewAIReport(t *testing.T) {
 	heartbeats <- &Heartbeat{Time: CustomTime(from.Add(time.Hour)), Type: HeartbeatTypeApp, Entity: "terminal", AILineChanges: 1}
 	close(heartbeats)
 
-	report := NewAIReport(from, to, heartbeats)
+	report, err := NewAIReport(from, to, heartbeatSeq(heartbeats))
+	require.NoError(t, err)
 	assert.True(t, report.HasData())
 	assert.Equal(t, int64(9), report.AILineChanges)
 	assert.Equal(t, AILineDirection{Increases: 13, Decreases: 4}, report.AI)
@@ -60,7 +63,8 @@ func TestAIReportRecordsReviewOnlyHeartbeats(t *testing.T) {
 	heartbeats <- &Heartbeat{Time: CustomTime(from), Category: "coding", Project: "app"}
 	close(heartbeats)
 
-	report := NewAIReport(from, from.AddDate(0, 0, 1), heartbeats)
+	report, err := NewAIReport(from, from.AddDate(0, 0, 1), heartbeatSeq(heartbeats))
+	require.NoError(t, err)
 	assert.Equal(t, map[string]int64{"app": 2, "": 1}, report.ReviewHeartbeats)
 	assert.False(t, report.HasData())
 }
@@ -91,7 +95,8 @@ func TestAIReportReviewAttribution(t *testing.T) {
 	}
 	close(stream)
 
-	report := NewAIReport(from, from.AddDate(0, 0, 1), stream)
+	report, err := NewAIReport(from, from.AddDate(0, 0, 1), heartbeatSeq(stream))
+	require.NoError(t, err)
 	assert.Equal(t, 2, report.SessionCount)
 	assert.Equal(t, ReviewAttribution{
 		EligibleSessions: 2, ReviewedSessions: 1,
@@ -99,4 +104,38 @@ func TestAIReportReviewAttribution(t *testing.T) {
 	}, report.ReviewAttribution)
 	assert.Equal(t, 50.0, report.ReviewAttribution.ReviewRate())
 	assert.InDelta(t, 200.0/9, report.ReviewAttribution.LinkCoverage(), 0.001)
+}
+
+// heartbeatSeq adapts a test channel to the error-returning sequence NewAIReport reads.
+func heartbeatSeq(heartbeats <-chan *Heartbeat) iter.Seq2[*Heartbeat, error] {
+	return func(yield func(*Heartbeat, error) bool) {
+		for hb := range heartbeats {
+			if !yield(hb, nil) {
+				return
+			}
+		}
+	}
+}
+
+func TestAIReportStopsAtStreamError(t *testing.T) {
+	from := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	failure := errors.New("scan failed")
+	read := 0
+	heartbeats := func(yield func(*Heartbeat, error) bool) {
+		read++
+		if !yield(&Heartbeat{Time: CustomTime(from), AISession: "one", AILineChanges: 3}, nil) {
+			return
+		}
+		read++
+		if !yield(nil, failure) {
+			return
+		}
+		read++
+		yield(&Heartbeat{Time: CustomTime(from), AISession: "two", AILineChanges: 5}, nil)
+	}
+
+	report, err := NewAIReport(from, from.AddDate(0, 0, 1), heartbeats)
+	require.ErrorIs(t, err, failure)
+	assert.Equal(t, 2, read, "the report must stop reading at the first error")
+	assert.Zero(t, report.SessionCount, "a failed read must not return a partial report")
 }

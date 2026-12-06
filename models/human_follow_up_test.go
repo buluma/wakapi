@@ -40,7 +40,9 @@ func TestHumanFollowUpReport(t *testing.T) {
 			stream <- record
 		}
 		close(stream)
-		return NewAIReport(start, start.AddDate(0, 0, 1), stream).HumanFollowUp
+		result, err := NewAIReport(start, start.AddDate(0, 0, 1), heartbeatSeq(stream))
+		require.NoError(t, err)
+		return result.HumanFollowUp
 	}
 	got := report(records...)
 	require.Equal(t, HumanFollowUpStats{AIChangedFiles: 3, ObservedFiles: 2, EditedFiles: 1, EditHeartbeats: 2}, got)

@@ -2,6 +2,7 @@ package models
 
 import (
 	"cmp"
+	"iter"
 	"path"
 	"slices"
 	"strings"
@@ -62,7 +63,9 @@ func (r AIReport) AveragePromptLength() int64 {
 	return (r.PromptChars + r.PromptCount/2) / r.PromptCount
 }
 
-func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
+// NewAIReport builds the report from heartbeats. It returns the first read error instead of a
+// report built from part of the range.
+func NewAIReport(from, to time.Time, heartbeats iter.Seq2[*Heartbeat, error]) (AIReport, error) {
 	report := AIReport{
 		Monthly:          to.After(from.AddDate(0, 0, 45)),
 		ReviewHeartbeats: make(map[string]int64),
@@ -79,7 +82,10 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	aiChanges := map[aiSessionFile]time.Time{}
 	var followUps []humanFollowUpObservation
 
-	for hb := range heartbeats {
+	for hb, err := range heartbeats {
+		if err != nil {
+			return AIReport{}, err
+		}
 		isReview := hb.Category == HeartbeatCategoryCodeReviewing
 		session := projectSession{project: hb.Project, id: hb.AISession}
 		// Project names and session IDs are opaque. Whitespace checks only reject blank values.
@@ -185,7 +191,7 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	report.Models = rankAIActivity(models, len(models))
 	report.Projects = rankAIActivity(projects, 8)
 	report.Files = rankAIActivity(files, 8)
-	return report
+	return report, nil
 }
 
 func rankAIActivity[K comparable](items map[K]*AIActivityRank, limit int) []AIActivityRank {

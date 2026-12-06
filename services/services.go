@@ -1,6 +1,8 @@
 package services
 
 import (
+	"context"
+	"iter"
 	"time"
 
 	datastructure "github.com/duke-git/lancet/v2/datastructure/set"
@@ -60,7 +62,7 @@ type IHeartbeatService interface {
 	GetLatestByFilters(*models.User, *models.Filters, bool) (*models.Heartbeat, error)
 	GetEntitySetByUser(uint8, string) ([]string, error)
 	StreamAllWithin(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
-	StreamAIActivity(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
+	StreamAIActivity(context.Context, time.Time, time.Time, *models.User) iter.Seq2[*models.Heartbeat, error]
 	StreamAllWithinRaw(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
 	StreamAllWithinExcludingHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)
 	StreamAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) (chan *models.Heartbeat, error)

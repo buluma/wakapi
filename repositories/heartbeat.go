@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"context"
 	"database/sql"
+	"iter"
 	"strings"
 	"time"
 
@@ -86,20 +88,13 @@ func (r *HeartbeatRepository) StreamWithin(from, to time.Time, user *models.User
 	return out, nil
 }
 
-// StreamAIActivity selects recorded code reviews and heartbeats with AI report telemetry.
-func (r *HeartbeatRepository) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
-	rows, err := r.buildTimeFilteredQuery(user.ID, from, to).
+// StreamAIActivity selects recorded code reviews and heartbeats with AI report telemetry,
+// in time order. Iteration stops at the first read error, which is yielded.
+func (r *HeartbeatRepository) StreamAIActivity(ctx context.Context, from, to time.Time, user *models.User) iter.Seq2[*models.Heartbeat, error] {
+	query := r.buildTimeFilteredQuery(user.ID, from, to).
 		Select("user_id, time, type, entity, project, category, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length, human_follow_up").
-		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ? OR human_follow_up IS NOT NULL)", models.HeartbeatCategoryCodeReviewing).
-		Rows()
-	if err != nil {
-		return nil, err
-	}
-	out := make(chan *models.Heartbeat)
-	go streamRows[models.Heartbeat](rows, out, r.db, func(err error) {
-		conf.Log().Error("failed to scan AI activity", "user", user.ID, "error", err)
-	})
-	return out, nil
+		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ? OR human_follow_up IS NOT NULL)", models.HeartbeatCategoryCodeReviewing)
+	return scanRowsSeq[models.Heartbeat](ctx, r.db, query)
 }
 
 func (r *HeartbeatRepository) StreamWithinExcludingHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {

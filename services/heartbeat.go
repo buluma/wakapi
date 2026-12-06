@@ -1,7 +1,9 @@
 package services
 
 import (
+	"context"
 	"fmt"
+	"iter"
 	"strings"
 	"sync"
 	"time"
@@ -176,8 +178,8 @@ func (srv *HeartbeatService) StreamAllWithin(from, to time.Time, user *models.Us
 	return srv.augmentedAsync(c, languageMapping)
 }
 
-func (srv *HeartbeatService) StreamAIActivity(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {
-	return srv.repository.StreamAIActivity(from, to, user)
+func (srv *HeartbeatService) StreamAIActivity(ctx context.Context, from, to time.Time, user *models.User) iter.Seq2[*models.Heartbeat, error] {
+	return srv.repository.StreamAIActivity(ctx, from, to, user)
 }
 
 func (srv *HeartbeatService) StreamAllWithinRaw(from, to time.Time, user *models.User) (chan *models.Heartbeat, error) {

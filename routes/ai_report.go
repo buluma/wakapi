@@ -62,13 +62,14 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	heartbeats, err := h.heartbeatsSrvc.StreamAIActivity(window.Start, window.End, user)
+	report, err := models.NewAIReport(window.Start, window.End,
+		h.heartbeatsSrvc.StreamAIActivity(r.Context(), window.Start, window.End, user))
 	if err != nil {
 		conf.Log().Request(r).Error("failed to load AI activity", "error", err)
 		vm.Error = "AI activity is temporarily unavailable."
 		w.WriteHeader(http.StatusInternalServerError)
 	} else {
-		vm.Report = models.NewAIReport(window.Start, window.End, heartbeats)
+		vm.Report = report
 		if len(vm.Report.ReviewHeartbeats) > 0 {
 			// Reuse cached review durations. The duration service generates any
 			// missing tail before applying the category filter.
