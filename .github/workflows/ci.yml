@@ -35,6 +35,28 @@ jobs:
     - name: Mail Tests
       run: ./testing/run_mail_tests.sh
 
+  assets:
+    name: Web assets
+    # release and docker builds embed the committed assets without running the node build, so check them here
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y brotli
+        npx --yes yarn@1.22.22 install --frozen-lockfile --non-interactive
+
+    - name: Check generated and precompressed assets
+      run: ./scripts/check_web_assets.sh
+
   migration:
     name: Migration tests
     runs-on: ubuntu-24.04
