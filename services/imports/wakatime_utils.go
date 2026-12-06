@@ -125,7 +125,7 @@ func mapHeartbeat(
 		aiModel = entry.AIModel
 	}
 
-	return (&models.Heartbeat{
+	hb := &models.Heartbeat{
 		User:            user,
 		UserID:          user.ID,
 		Entity:          entry.Entity,
@@ -144,13 +144,14 @@ func mapHeartbeat(
 		Origin:          OriginWakatime,
 		OriginId:        entry.Id,
 		CreatedAt:       models.CustomTime(entry.CreatedAt),
-		AILineChanges:   entry.AILineChanges,
-		AISession:       entry.AISession,
-		AIInputTokens:   entry.AIInputTokens,
-		AIOutputTokens:  entry.AIOutputTokens,
-		// note: all ai fields are excluded from hashing, so imported heartbeats keep the same hash as before this mapping existed and duplicate detection is unchanged
-		AICachedInputTokens: entry.AICachedInputTokens,
-		AIPromptLength:      entry.AIPromptLength,
-		HumanLineChanges:    entry.HumanLineChanges,
-	}).Hashed()
+	}
+	// note: all telemetry fields are excluded from hashing, so imported heartbeats keep the same hash as before this mapping existed and duplicate detection is unchanged.
+	// The one exception is an explicit human follow-up outcome, which live intake hashes as well, so an imported copy deduplicates against its source.
+	entry.ApplyTelemetry(hb)
+	if hb.HumanFollowUpError() != "" {
+		// Live intake rejects such a heartbeat. An import cannot ask the source to resend,
+		// so keep the heartbeat as an ordinary one rather than lose its time.
+		hb.HumanFollowUp = nil
+	}
+	return hb.Hashed()
 }
