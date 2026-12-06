@@ -339,3 +339,44 @@ func TestHeartbeatHandler_Post_ExplicitReviewSession(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, response.Code)
 	heartbeatService.AssertExpectations(t)
 }
+
+func TestHeartbeatHandler_Post_HumanFollowUp(t *testing.T) {
+	previous := config.Get()
+	t.Cleanup(func() { config.Set(previous) })
+	cfg := config.Empty()
+	cfg.App.HeartbeatMaxAge = "168h"
+	config.Set(cfg)
+
+	service := new(mocks.HeartbeatServiceMock)
+	handler := NewHeartbeatApiHandler(new(mocks.UserServiceMock), service, nil)
+	user := &models.User{ID: "reviewer", HasData: true}
+	now := time.Now().Unix()
+	body := fmt.Sprintf(`[
+		{"entity":"a.go","type":"file","category":"coding","project":"repo","ai_session":"session-123","human_follow_up":true,"time":%d},
+		{"entity":"b.go","type":"file","category":"coding","project":"repo","ai_session":"session-123","human_follow_up":false,"time":%d},
+		{"entity":"c.go","type":"file","category":"coding","project":"repo","human_follow_up":true,"time":%d},
+		{"entity":"d.go","type":"file","category":"coding","project":"<<LAST_PROJECT>>","ai_session":"session-123","human_follow_up":true,"time":%d}
+	]`, now, now, now, now)
+	req := httptest.NewRequest(http.MethodPost, "/api/compat/wakatime/v1/users/current/heartbeats.bulk", bytes.NewBufferString(body))
+	req = req.WithContext(context.WithValue(req.Context(), config.KeySharedData, config.NewSharedData()))
+	routeutils.SetPrincipal(req, user)
+	service.On("InsertBatch", mock.MatchedBy(func(heartbeats []*models.Heartbeat) bool {
+		if len(heartbeats) != 2 {
+			return false
+		}
+		first, second := heartbeats[0], heartbeats[1]
+		return first.UserID == user.ID && first.AISession == "session-123" && first.HumanFollowUp != nil && *first.HumanFollowUp &&
+			second.UserID == user.ID && second.AISession == "session-123" && second.HumanFollowUp != nil && !*second.HumanFollowUp
+	})).Return(nil).Once()
+
+	response := httptest.NewRecorder()
+	handler.Post(response, req)
+	assert.Equal(t, http.StatusCreated, response.Code)
+	var result v1.HeartbeatResponseViewModel
+	if assert.NoError(t, json.Unmarshal(response.Body.Bytes(), &result)) && assert.Len(t, result.Responses, 4) {
+		for i, status := range []int{http.StatusCreated, http.StatusCreated, http.StatusBadRequest, http.StatusBadRequest} {
+			assert.Equal(t, float64(status), result.Responses[i][1])
+		}
+	}
+	service.AssertExpectations(t)
+}

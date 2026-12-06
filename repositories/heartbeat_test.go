@@ -270,3 +270,44 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
 	suite.Equal("code reviewing", matched[2].Category)
 	suite.Equal("exact-session", matched[2].AISession)
 }
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityExplicitFollowUp() {
+	from := suite.TestStartTime.Add(120 * time.Hour)
+	to := from.Add(time.Hour)
+	yes, no := true, false
+	record := func(at time.Time, entity string, outcome *bool) *models.Heartbeat {
+		return (&models.Heartbeat{
+			UserID: suite.TestUser.ID, Project: "repo", AISession: "exact-session",
+			Category: "coding", Type: models.HeartbeatTypeFile, Entity: entity,
+			Time: models.CustomTime(at), CreatedAt: models.CustomTime(at), HumanFollowUp: outcome,
+		}).Hashed()
+	}
+	plain := record(from, "file.go", nil)
+	observed := record(from, "file.go", &no)
+	suite.NotEqual(plain.Hash, observed.Hash)
+	suite.Equal(observed.Hash, record(from, "file.go", &no).Hash)
+	suite.NotEqual(observed.Hash, record(from, "file.go", &yes).Hash)
+
+	repo := NewHeartbeatRepository(suite.TestDb)
+	suite.Require().NoError(repo.InsertBatch([]*models.Heartbeat{plain, observed, record(from, "file.go", &no),
+		record(from.Add(time.Minute), "second.go", &yes), record(to, "outside.go", &yes)}))
+	result, err := repo.StreamAIActivity(from, to, suite.TestUser)
+	suite.Require().NoError(err)
+	var streamed []*models.Heartbeat
+	for heartbeat := range result {
+		streamed = append(streamed, heartbeat)
+	}
+	suite.Require().Len(streamed, 3)
+	var outcomes = make(map[string]*bool)
+	absent := 0
+	for _, heartbeat := range streamed {
+		suite.Equal(suite.TestUser.ID, heartbeat.UserID)
+		if heartbeat.HumanFollowUp == nil {
+			absent++
+		} else {
+			outcomes[heartbeat.Entity] = heartbeat.HumanFollowUp
+		}
+	}
+	suite.Equal(1, absent)
+	suite.Equal(map[string]*bool{"file.go": &no, "second.go": &yes}, outcomes)
+}

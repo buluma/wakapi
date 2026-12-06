@@ -40,8 +40,9 @@ type AIReport struct {
 	PromptCount       int64
 	PromptChars       int64
 	SessionCount      int
-	ReviewHeartbeats  map[string]int64  `json:"-"`
-	ReviewAttribution ReviewAttribution `json:"-"`
+	ReviewHeartbeats  map[string]int64   `json:"-"`
+	ReviewAttribution ReviewAttribution  `json:"-"`
+	HumanFollowUp     HumanFollowUpStats `json:"-"`
 	Monthly           bool
 	Periods           []AIPeriodActivity
 	Models            []AIActivityRank
@@ -75,6 +76,8 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	aiProjectSessions := map[projectSession]struct{}{}
 	reviewsBySession := map[projectSession]int64{}
 	var reviewHeartbeats int64
+	aiChanges := map[aiSessionFile]time.Time{}
+	var followUps []humanFollowUpObservation
 
 	for hb := range heartbeats {
 		isReview := hb.Category == HeartbeatCategoryCodeReviewing
@@ -90,12 +93,23 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 		} else if hb.Category == HeartbeatCategoryAiCoding && hasProjectSession {
 			aiProjectSessions[session] = struct{}{}
 		}
+		if hb.hasFollowUpIdentity() {
+			file := aiSessionFile{hb.UserID, hb.Project, hb.AISession, hb.Entity}
+			at := hb.Time.T()
+			if hb.Category == HeartbeatCategoryAiCoding && hb.AILineChanges != 0 {
+				if first, exists := aiChanges[file]; !exists || at.Before(first) {
+					aiChanges[file] = at
+				}
+			} else if hb.HumanFollowUp != nil && hb.ValidHumanFollowUp() {
+				followUps = append(followUps, humanFollowUpObservation{file, at, *hb.HumanFollowUp})
+			}
+		}
 		report.AICodingStats.AddHeartbeat(hb)
 		if hb.AIPromptLength > 0 {
 			report.PromptCount++
 			report.PromptChars += int64(hb.AIPromptLength)
 		}
-		if !isReview && hb.AISession != "" {
+		if !isReview && hb.HumanFollowUp == nil && hb.AISession != "" {
 			sessions[hb.AISession] = struct{}{}
 		}
 		if hb.AILineChanges != 0 || hb.HumanLineChanges != 0 {
@@ -147,6 +161,7 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	}
 	report.SessionCount = len(sessions)
 	report.ReviewAttribution = attributeReviews(aiProjectSessions, reviewsBySession, reviewHeartbeats)
+	report.HumanFollowUp = summarizeHumanFollowUp(aiChanges, followUps)
 
 	if report.Monthly {
 		keys := make([]string, 0, len(periods))
