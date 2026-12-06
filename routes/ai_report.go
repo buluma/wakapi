@@ -14,6 +14,7 @@ type aiReportViewModel struct {
 	view.SharedLoggedInViewModel
 	DatePicker view.ReportDatePicker
 	Report     models.AIReport
+	Reviews    codeReviewStats
 }
 
 func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +69,23 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	} else {
 		vm.Report = models.NewAIReport(window.Start, window.End, heartbeats)
+		if len(vm.Report.ReviewHeartbeats) > 0 {
+			// Generate durations before applying the category filter so adjacent coding activity
+			// still bounds the time attributed to a review heartbeat.
+			durations, err := h.durationSrvc.Get(window.Start, window.End, user,
+				models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing), nil, true)
+			if err != nil {
+				conf.Log().Request(r).Error("failed to load code review durations", "error", err)
+			}
+			vm.Reviews = summarizeCodeReviews(vm.Report.ReviewHeartbeats, durations, func(project string) string {
+				name, err := h.aliasSrvc.GetAliasOrDefault(user.ID, models.SummaryProject, project)
+				if err != nil {
+					return project
+				}
+				return name
+			})
+			vm.Reviews.TimeUnavailable = err != nil
+		}
 	}
 	templates[conf.AIReportTemplate].Execute(w, vm)
 }
