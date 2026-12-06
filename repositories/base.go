@@ -135,6 +135,15 @@ func insertBatch[T any](data []T, model T, db *gorm.DB) error {
 // a complete result from a partial one. The rows and their connection are released when
 // the caller stops early, ctx is done or the rows run out.
 func scanRowsSeq[T any](ctx context.Context, db *gorm.DB, query *gorm.DB) iter.Seq2[*T, error] {
+	return scanRowsWith(ctx, query, func(rows *sql.Rows) (*T, error) {
+		var item T
+		return &item, db.ScanRows(rows, &item)
+	})
+}
+
+// scanRowsWith is scanRowsSeq with a caller-supplied scan, for queries that read selected
+// columns into a model rather than scanning whole rows.
+func scanRowsWith[T any](ctx context.Context, query *gorm.DB, scan func(*sql.Rows) (*T, error)) iter.Seq2[*T, error] {
 	return func(yield func(*T, error) bool) {
 		rows, err := query.WithContext(ctx).Rows()
 		if err != nil {
@@ -149,12 +158,12 @@ func scanRowsSeq[T any](ctx context.Context, db *gorm.DB, query *gorm.DB) iter.S
 				yield(nil, err)
 				return
 			}
-			var item T
-			if err := db.ScanRows(rows, &item); err != nil {
+			item, err := scan(rows)
+			if err != nil {
 				yield(nil, err)
 				return
 			}
-			if !yield(&item, nil) {
+			if !yield(item, nil) {
 				return
 			}
 		}

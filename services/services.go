@@ -64,7 +64,7 @@ type IHeartbeatService interface {
 	StreamAllWithin(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
 	StreamAIActivity(context.Context, time.Time, time.Time, *models.User) iter.Seq2[*models.Heartbeat, error]
 	StreamAllWithinRaw(time.Time, time.Time, *models.User) (chan *models.Heartbeat, error)
-	StreamAllWithinExcludingHeartbeats(time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error)
+	StreamAllWithinExcludingHeartbeats(context.Context, time.Time, time.Time, *models.User, []models.HeartbeatExclusionFilter) iter.Seq2[*models.Heartbeat, error]
 	StreamAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) (chan *models.Heartbeat, error)
 	DeleteBefore(time.Time) error
 	DeleteByUser(*models.User) error

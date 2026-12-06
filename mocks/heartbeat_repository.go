@@ -115,12 +115,9 @@ func (m *HeartbeatRepositoryMock) StreamWithin(from, to time.Time, user *models.
 	return nil, args.Error(1)
 }
 
-func (m *HeartbeatRepositoryMock) StreamDurationHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {
-	args := m.Called(from, to, user, exclusions)
-	if args.Get(0) != nil {
-		return args.Get(0).(chan *models.Heartbeat), args.Error(1)
-	}
-	return nil, args.Error(1)
+func (m *HeartbeatRepositoryMock) StreamDurationHeartbeats(ctx context.Context, from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) iter.Seq2[*models.Heartbeat, error] {
+	args := m.Called(ctx, from, to, user, exclusions)
+	return args.Get(0).(iter.Seq2[*models.Heartbeat, error])
 }
 
 func (m *HeartbeatRepositoryMock) StreamWithinExcludingHeartbeats(from, to time.Time, user *models.User, exclusions []models.HeartbeatExclusionFilter) (chan *models.Heartbeat, error) {

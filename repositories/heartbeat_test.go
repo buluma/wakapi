@@ -2,6 +2,8 @@ package repositories
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -227,13 +229,12 @@ func (suite *HeartbeatRepositoryTestSuite) TestDurationHeartbeatProjection() {
 	repo := NewHeartbeatRepository(suite.TestDb)
 	all, err := repo.StreamWithinExcludingHeartbeats(from, to, suite.TestUser, models.ExcludeFromDurations)
 	suite.Require().NoError(err)
-	projected, err := repo.StreamDurationHeartbeats(from, to, suite.TestUser, models.ExcludeFromDurations)
-	suite.Require().NoError(err)
 	var expected, actual []*models.Duration
 	for heartbeat := range all {
 		expected = append(expected, models.NewDurationFromHeartbeat(heartbeat))
 	}
-	for heartbeat := range projected {
+	for heartbeat, err := range repo.StreamDurationHeartbeats(context.Background(), from, to, suite.TestUser, models.ExcludeFromDurations) {
+		suite.Require().NoError(err)
 		actual = append(actual, models.NewDurationFromHeartbeat(heartbeat))
 	}
 	suite.Equal(expected, actual)
@@ -407,5 +408,72 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityEarlyStopReleases
 		}
 	}
 	suite.Equal([]string{"early-stop-0", "early-stop-1"}, entities, "rows must keep their time order")
+	suite.requireNoOpenRows()
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamDurationHeartbeatsCancellationReleasesRows() {
+	from := suite.TestStartTime.Add(240 * time.Hour)
+	suite.recordAIActivity(from, "duration-cancelled", 5)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var entities []string
+	var streamErr error
+	for heartbeat, err := range NewHeartbeatRepository(suite.TestDb).StreamDurationHeartbeats(ctx, from, from.Add(time.Hour), suite.TestUser, models.ExcludeFromDurations) {
+		if err != nil {
+			streamErr = err
+			continue
+		}
+		entities = append(entities, heartbeat.Entity)
+		cancel()
+	}
+	suite.ErrorIs(streamErr, context.Canceled)
+	suite.Equal([]string{"duration-cancelled-0"}, entities)
+	suite.requireNoOpenRows()
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestStreamDurationHeartbeatsEarlyStopReleasesRows() {
+	from := suite.TestStartTime.Add(264 * time.Hour)
+	suite.recordAIActivity(from, "duration-early-stop", 5)
+
+	var entities []string
+	for heartbeat, err := range NewHeartbeatRepository(suite.TestDb).StreamDurationHeartbeats(context.Background(), from, from.Add(time.Hour), suite.TestUser, models.ExcludeFromDurations) {
+		suite.Require().NoError(err)
+		suite.Equal(suite.TestUser.ID, heartbeat.UserID)
+		entities = append(entities, heartbeat.Entity)
+		if len(entities) == 2 {
+			break
+		}
+	}
+	suite.Equal([]string{"duration-early-stop-0", "duration-early-stop-1"}, entities, "rows must keep their time order")
+	suite.requireNoOpenRows()
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestScanRowsWithStopsAtFirstScanError() {
+	from := suite.TestStartTime.Add(288 * time.Hour)
+	suite.recordAIActivity(from, "scan-with", 3)
+	query := NewHeartbeatRepository(suite.TestDb).buildTimeFilteredQuery(suite.TestUser.ID, from, from.Add(time.Hour)).Select("entity")
+	failure := errors.New("scan failed")
+	scanned := 0
+
+	var entities []string
+	var streamErr error
+	for entity, err := range scanRowsWith(context.Background(), query, func(rows *sql.Rows) (*string, error) {
+		scanned++
+		if scanned == 2 {
+			return nil, failure
+		}
+		var entity string
+		return &entity, rows.Scan(&entity)
+	}) {
+		if err != nil {
+			streamErr = err
+			continue
+		}
+		entities = append(entities, *entity)
+	}
+	suite.ErrorIs(streamErr, failure)
+	suite.Equal([]string{"scan-with-0"}, entities, "rows after a failed scan must not be reported as success")
+	suite.Equal(2, scanned, "reading stops at the first scan error")
 	suite.requireNoOpenRows()
 }
