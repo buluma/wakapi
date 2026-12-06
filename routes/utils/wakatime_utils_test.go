@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"fmt"
+	"net"
 	"net/url"
 	"testing"
 
@@ -10,7 +12,29 @@ import (
 
 type WakatimeUtilsTestSuite struct {
 	suite.Suite
-	Cfg *config.Config
+	Cfg     *config.Config
+	lookups []string
+}
+
+// fixedAnswers stands in for DNS, so these tests give the same result on any network.
+var fixedAnswers = map[string][]net.IP{
+	"api.wakatime.com": {net.ParseIP("104.21.12.35")},
+	"wakatime.com":     {net.ParseIP("104.21.12.34")},
+	"localhost":        {net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
+	"rebound.example":  {net.ParseIP("104.21.12.34"), net.ParseIP("10.0.0.7")},
+	"unspecified.test": {net.ParseIP("::")},
+	"mydev.local":      {net.ParseIP("192.168.1.20")},
+}
+
+func (suite *WakatimeUtilsTestSuite) fixedLookup(host string) ([]net.IP, error) {
+	suite.lookups = append(suite.lookups, host)
+	if ip := net.ParseIP(host); ip != nil {
+		return []net.IP{ip}, nil // like net.LookupIP, an IP literal resolves to itself
+	}
+	if ips, ok := fixedAnswers[host]; ok {
+		return ips, nil
+	}
+	return nil, fmt.Errorf("lookup %s: no such host", host)
 }
 
 func TestWakatimeUtils(t *testing.T) {
@@ -21,9 +45,12 @@ func (suite *WakatimeUtilsTestSuite) SetupSuite() {
 }
 
 func (suite *WakatimeUtilsTestSuite) TearDownSuite() {
+	LookupIP = net.LookupIP
 }
 
 func (suite *WakatimeUtilsTestSuite) BeforeTest(suiteName, testName string) {
+	suite.lookups = nil
+	LookupIP = suite.fixedLookup
 	config.Set(config.Empty())
 	suite.Cfg = config.Get()
 	suite.Cfg.Env = "production"
@@ -79,4 +106,26 @@ func (suite *WakatimeUtilsTestSuite) TestValidateWakatimeUrl_NoHttps_Dev() {
 
 func (suite *WakatimeUtilsTestSuite) TestValidateWakatimeUrl_RawIpBlockInProduction() {
 	suite.Error(ValidateWakatimeUrl("https://8.8.8.8/api"))
+}
+
+func (suite *WakatimeUtilsTestSuite) TestValidateWakatimeUrl_HostResolvingToPrivateIp() {
+	err := ValidateWakatimeUrl("https://rebound.example/api")
+	suite.ErrorContains(err, "cannot use private ip")
+	suite.ErrorContains(ValidateWakatimeUrl("https://unspecified.test/api"), "cannot use private ip")
+
+	suite.Cfg.Env = "dev"
+	suite.Nil(ValidateWakatimeUrl("https://rebound.example/api"))
+}
+
+func (suite *WakatimeUtilsTestSuite) TestValidateWakatimeUrl_UnresolvableHost() {
+	suite.ErrorContains(ValidateWakatimeUrl("https://nowhere.invalid/api"), "failed to resolve ip")
+}
+
+func (suite *WakatimeUtilsTestSuite) TestValidateWakatimeUrl_ChecksBeforeResolving() {
+	suite.Error(ValidateWakatimeUrl("http://wakatime.com/api"))
+	suite.Error(ValidateWakatimeUrl("https://wakapi.dev/api"))
+	suite.Empty(suite.lookups, "scheme and self-reference checks run before any lookup")
+
+	suite.Nil(ValidateWakatimeUrl("https://wakatime.com/api/v1/"))
+	suite.Equal([]string{"wakatime.com"}, suite.lookups)
 }
