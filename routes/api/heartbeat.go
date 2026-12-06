@@ -223,8 +223,9 @@ func fillPlaceholders(hb *models.Heartbeat, cache *placeholderCache) *models.Hea
 	// presumably the idea behind this is that if you're coding, your browsing activity will likely also relate to that coding project
 	// but i don't really like this, i'd rather have all browsing activity under the "unknown" project (as the case with firefox, for whatever reason)
 	// see https://github.com/wakatime/browser-wakatime/pull/206
-	if hb.Type == "url" || hb.Type == "domain" {
-		hb.ClearPlaceholders() // ignore placeholders for data sent by browser plugin
+	if hb.Type == models.HeartbeatTypeUrl || hb.Type == models.HeartbeatTypeDomain || hb.Category == "browsing" {
+		hb.ClearPlaceholders()
+		return hb
 	}
 
 	var latestHeartbeat *models.Heartbeat
