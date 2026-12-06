@@ -64,3 +64,39 @@ func TestAIReportRecordsReviewOnlyHeartbeats(t *testing.T) {
 	assert.Equal(t, map[string]int64{"app": 2, "": 1}, report.ReviewHeartbeats)
 	assert.False(t, report.HasData())
 }
+
+func TestAIReportReviewAttribution(t *testing.T) {
+	from := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	review := HeartbeatCategoryCodeReviewing
+	ai := HeartbeatCategoryAiCoding
+	records := []*Heartbeat{
+		{Category: review, Project: "repo-a", AISession: "shared"},
+		{Category: review, Project: "repo-a", AISession: "shared"},
+		{Category: review, Project: "repo-c", AISession: "shared"},
+		{Category: review, Project: "repo-a", AISession: "unknown"},
+		{Category: review, Project: "repo-a"},
+		{Category: review, AISession: "missing-project"},
+		{Category: review, Project: "repo-a ", AISession: "shared"},
+		{Category: review, Project: "repo-a", AISession: "shared "},
+		{Category: review, Project: "repo-a", AISession: " "},
+		{Category: ai, Project: "repo-a", AISession: "shared"},
+		{Category: ai, Project: "repo-a", AISession: "shared"},
+		{Category: ai, Project: "repo-b", AISession: "shared"},
+		{Category: ai, AISession: "missing-project"},
+	}
+	stream := make(chan *Heartbeat, len(records))
+	for _, record := range records {
+		record.Time = CustomTime(from)
+		stream <- record
+	}
+	close(stream)
+
+	report := NewAIReport(from, from.AddDate(0, 0, 1), stream)
+	assert.Equal(t, 2, report.SessionCount)
+	assert.Equal(t, ReviewAttribution{
+		EligibleSessions: 2, ReviewedSessions: 1,
+		LinkedHeartbeats: 2, UnattributedHeartbeats: 7,
+	}, report.ReviewAttribution)
+	assert.Equal(t, 50.0, report.ReviewAttribution.ReviewRate())
+	assert.InDelta(t, 200.0/9, report.ReviewAttribution.LinkCoverage(), 0.001)
+}

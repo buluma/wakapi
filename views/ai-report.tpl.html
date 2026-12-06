@@ -108,6 +108,25 @@
     {{ with .Reviews }}
         <section class="ai-panel" aria-labelledby="code-review-heading">
             <h2 id="code-review-heading">Recorded code review</h2>
+            {{ with $.Report.ReviewAttribution }}
+            <dl class="ai-metrics ai-metrics-overview mb-4">
+                <div>
+                    <dt class="text-sm text-secondary">Reviewed AI sessions</dt>
+                    <dd class="ai-metric-value">{{ if .LinkedHeartbeats }}{{ .ReviewedSessions }}{{ else }}Unavailable{{ end }}</dd>
+                    <dd class="text-sm text-secondary">{{ .EligibleSessions }} eligible AI session{{ if ne .EligibleSessions 1 }}s{{ end }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-secondary">Recorded review rate</dt>
+                    <dd class="ai-metric-value">{{ if .LinkedHeartbeats }}{{ printf "%.1f%%" .ReviewRate }}{{ else }}Unavailable{{ end }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-secondary">Review heartbeat link coverage</dt>
+                    <dd class="ai-metric-value">{{ if or .LinkedHeartbeats .UnattributedHeartbeats }}{{ printf "%.1f%%" .LinkCoverage }}{{ else }}Unavailable{{ end }}</dd>
+                    <dd class="text-sm text-secondary">{{ comma .LinkedHeartbeats "" }} linked · {{ comma .UnattributedHeartbeats "" }} unattributed</dd>
+                </div>
+            </dl>
+            <p class="text-sm text-secondary mb-4">The rate uses AI sessions with a recorded project and session ID. A review contributes when it reports a matching project and session ID within the selected dates.</p>
+            {{ end }}
             {{ if .Heartbeats }}
             <dl class="ai-metrics">
                 <div><dt class="text-sm text-secondary">Review time</dt><dd class="ai-metric-value">{{ if .TimeUnavailable }}Unavailable{{ else }}{{ template "code-review-duration" .Duration }}{{ end }}</dd></div>

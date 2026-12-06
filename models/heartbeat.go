@@ -198,6 +198,11 @@ func (h *Heartbeat) Hashed() *Heartbeat {
 	if err != nil {
 		slog.Error("CRITICAL ERROR: failed to hash struct", "error", err)
 	}
+	// Explicit reviews for different sessions can share a file and timestamp.
+	// Keep legacy deduplication keys for all other heartbeats, including automatic reviews.
+	if h.Category == HeartbeatCategoryCodeReviewing && strings.TrimSpace(h.AISession) != "" {
+		hash = xxhash.Sum64String(fmt.Sprintf("%x:review:%s", hash, h.AISession))
+	}
 	h.Hash = fmt.Sprintf("%x", hash) // "uint64 values with high bit set are not supported"
 	return h
 }

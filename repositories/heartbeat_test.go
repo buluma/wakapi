@@ -240,20 +240,20 @@ func (suite *HeartbeatRepositoryTestSuite) TestDurationHeartbeatProjection() {
 func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
 	from := suite.TestStartTime.Add(96 * time.Hour)
 	to := from.Add(time.Hour)
-	record := func(offset time.Duration, entity, category string, promptLength, humanLines int) {
+	record := func(offset time.Duration, entity, category, session string, promptLength, humanLines int) {
 		at := models.CustomTime(from.Add(offset))
 		hb := &models.Heartbeat{
-			UserID: suite.TestUser.ID, Entity: entity, Category: category, Time: at, CreatedAt: at,
+			UserID: suite.TestUser.ID, Entity: entity, Category: category, AISession: session, Time: at, CreatedAt: at,
 			AIPromptLength: promptLength, HumanLineChanges: humanLines,
 		}
 		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
 	}
-	record(0, "prompt-only", "", 25, 0)
-	record(time.Minute, "no-telemetry", "", 0, 0)
-	record(2*time.Minute, "manual-lines", "", 0, -4)
-	record(3*time.Minute, "review-only", "code reviewing", 0, 0)
-	record(time.Hour, "outside-range", "", 100, 0)
-	record(time.Hour, "review-outside-range", "code reviewing", 0, 0)
+	record(0, "prompt-only", "", "", 25, 0)
+	record(time.Minute, "no-telemetry", "", "", 0, 0)
+	record(2*time.Minute, "manual-lines", "", "", 0, -4)
+	record(3*time.Minute, "review-only", "code reviewing", "exact-session", 0, 0)
+	record(time.Hour, "outside-range", "", "", 100, 0)
+	record(time.Hour, "review-outside-range", "code reviewing", "outside-session", 0, 0)
 
 	heartbeats, err := NewHeartbeatRepository(suite.TestDb).StreamAIActivity(from, to, suite.TestUser)
 	suite.Require().NoError(err)
@@ -268,4 +268,28 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivity() {
 	suite.Equal(-4, matched[1].HumanLineChanges)
 	suite.Equal("review-only", matched[2].Entity)
 	suite.Equal("code reviewing", matched[2].Category)
+	suite.Equal("exact-session", matched[2].AISession)
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestExplicitReviewSessionsPersistIndependently() {
+	from := suite.TestStartTime.Add(144 * time.Hour)
+	record := func(session string) *models.Heartbeat {
+		return (&models.Heartbeat{
+			UserID: suite.TestUser.ID, Project: "repo", Entity: "file.go",
+			Type: models.HeartbeatTypeFile, Category: models.HeartbeatCategoryCodeReviewing,
+			Time: models.CustomTime(from), CreatedAt: models.CustomTime(from), AISession: session,
+		}).Hashed()
+	}
+
+	repo := NewHeartbeatRepository(suite.TestDb)
+	suite.Require().NoError(repo.InsertBatch([]*models.Heartbeat{
+		record(""), record("first"), record("second"), record("first"),
+	}))
+	stream, err := repo.StreamAIActivity(from, from.Add(time.Second), suite.TestUser)
+	suite.Require().NoError(err)
+	var sessions []string
+	for heartbeat := range stream {
+		sessions = append(sessions, heartbeat.AISession)
+	}
+	suite.ElementsMatch([]string{"", "first", "second"}, sessions)
 }

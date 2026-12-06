@@ -57,6 +57,7 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 		name      string
 		heartbeat *models.Heartbeat
 		duration  *models.Duration
+		linked    bool
 		want      []string
 		excluded  bool
 	}{
@@ -64,7 +65,10 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			duration: &models.Duration{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing, Duration: 2 * time.Minute},
 			want:     []string{"Review heartbeats", "0 hrs 2 mins", "Repo"}},
 		{name: "isolated heartbeat", heartbeat: &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing},
-			want: []string{"Review heartbeats", "No timed activity", "Repo"}},
+			want: []string{"Review heartbeats", "No timed activity", "Repo", "0 linked · 1 unattributed"}},
+		{name: "explicit same-project link",
+			heartbeat: &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing, AISession: "session"},
+			linked:    true, want: []string{"1 eligible AI session", "100.0%", "1 linked · 0 unattributed"}},
 		{name: "unknown project excluded from timed activity",
 			heartbeat: &models.Heartbeat{Category: models.HeartbeatCategoryCodeReviewing},
 			want:      []string{"Unknown project", "Excluded by project settings"}, excluded: true},
@@ -75,7 +79,7 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			heartbeatService := new(mocks.HeartbeatServiceMock)
 			durationService := new(mocks.DurationServiceMock)
 			aliasService := new(mocks.AliasServiceMock)
-			stream := make(chan *models.Heartbeat, 1)
+			stream := make(chan *models.Heartbeat, 2)
 			if tc.heartbeat != nil {
 				stream <- tc.heartbeat
 				var durations models.Durations
@@ -87,6 +91,9 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 				if tc.heartbeat.Project != "" {
 					aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "repo").Return("Repo", nil).Once()
 				}
+			}
+			if tc.linked {
+				stream <- &models.Heartbeat{Project: "repo", Category: models.HeartbeatCategoryAiCoding, AISession: "session", Time: models.CustomTime(from)}
 			}
 			close(stream)
 			heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(from)}, nil).Once()

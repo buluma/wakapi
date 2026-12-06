@@ -308,3 +308,34 @@ func Test_fillPlaceholders(t *testing.T) {
 		})
 	})
 }
+
+func TestHeartbeatHandler_Post_ExplicitReviewSession(t *testing.T) {
+	previous := config.Get()
+	t.Cleanup(func() { config.Set(previous) })
+	cfg := config.Empty()
+	cfg.App.HeartbeatMaxAge = "168h"
+	config.Set(cfg)
+
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	handler := NewHeartbeatApiHandler(new(mocks.UserServiceMock), heartbeatService, nil)
+	user := &models.User{ID: "reviewer", HasData: true}
+
+	body := fmt.Sprintf(`[{"entity":"main.go","type":"file","category":"code reviewing","project":"repo","ai_session":"session-123","time":%d}]`, time.Now().Unix())
+	req := httptest.NewRequest(http.MethodPost, "/api/compat/wakatime/v1/users/current/heartbeats.bulk", bytes.NewBufferString(body))
+	req = req.WithContext(context.WithValue(req.Context(), config.KeySharedData, config.NewSharedData()))
+	routeutils.SetPrincipal(req, user)
+
+	heartbeatService.On("InsertBatch", mock.MatchedBy(func(heartbeats []*models.Heartbeat) bool {
+		if len(heartbeats) != 1 {
+			return false
+		}
+		hb := heartbeats[0]
+		return hb.UserID == user.ID && hb.Project == "repo" &&
+			hb.Category == models.HeartbeatCategoryCodeReviewing && hb.AISession == "session-123"
+	})).Return(nil).Once()
+
+	response := httptest.NewRecorder()
+	handler.Post(response, req)
+	assert.Equal(t, http.StatusCreated, response.Code)
+	heartbeatService.AssertExpectations(t)
+}

@@ -36,16 +36,17 @@ type AIActivityRank struct {
 
 type AIReport struct {
 	AICodingStats
-	AI, Human        AILineDirection
-	PromptCount      int64
-	PromptChars      int64
-	SessionCount     int
-	ReviewHeartbeats map[string]int64 `json:"-"`
-	Monthly          bool
-	Periods          []AIPeriodActivity
-	Models           []AIActivityRank
-	Projects         []AIActivityRank
-	Files            []AIActivityRank
+	AI, Human         AILineDirection
+	PromptCount       int64
+	PromptChars       int64
+	SessionCount      int
+	ReviewHeartbeats  map[string]int64  `json:"-"`
+	ReviewAttribution ReviewAttribution `json:"-"`
+	Monthly           bool
+	Periods           []AIPeriodActivity
+	Models            []AIActivityRank
+	Projects          []AIActivityRank
+	Files             []AIActivityRank
 }
 
 func (r AIReport) HasData() bool {
@@ -71,17 +72,31 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 	type fileKey struct{ project, entity string }
 	files := map[fileKey]*AIActivityRank{}
 	sessions := map[string]struct{}{}
+	aiProjectSessions := map[projectSession]struct{}{}
+	reviewsBySession := map[projectSession]int64{}
+	var reviewHeartbeats int64
 
 	for hb := range heartbeats {
-		if hb.Category == HeartbeatCategoryCodeReviewing {
+		isReview := hb.Category == HeartbeatCategoryCodeReviewing
+		session := projectSession{project: hb.Project, id: hb.AISession}
+		// Project names and session IDs are opaque. Whitespace checks only reject blank values.
+		hasProjectSession := strings.TrimSpace(session.project) != "" &&
+			!hb.IsPlaceholderProject() && strings.TrimSpace(session.id) != ""
+		if isReview {
 			report.ReviewHeartbeats[hb.Project]++
+			reviewHeartbeats++
+			if hasProjectSession {
+				reviewsBySession[session]++
+			}
+		} else if hb.Category == HeartbeatCategoryAiCoding && hasProjectSession {
+			aiProjectSessions[session] = struct{}{}
 		}
 		report.AICodingStats.AddHeartbeat(hb)
 		if hb.AIPromptLength > 0 {
 			report.PromptCount++
 			report.PromptChars += int64(hb.AIPromptLength)
 		}
-		if hb.AISession != "" {
+		if !isReview && hb.AISession != "" {
 			sessions[hb.AISession] = struct{}{}
 		}
 		if hb.AILineChanges != 0 || hb.HumanLineChanges != 0 {
@@ -132,6 +147,7 @@ func NewAIReport(from, to time.Time, heartbeats <-chan *Heartbeat) AIReport {
 		}
 	}
 	report.SessionCount = len(sessions)
+	report.ReviewAttribution = attributeReviews(aiProjectSessions, reviewsBySession, reviewHeartbeats)
 
 	if report.Monthly {
 		keys := make([]string, 0, len(periods))
