@@ -23,6 +23,9 @@ import (
 
 // data example: https://github.com/muety/wakapi/issues/323#issuecomment-1627467052
 
+// Large accounts can take longer to generate an export. Bound the polling job independently of download time.
+const wakatimeDumpPollTimeout = 2 * time.Hour
+
 type WakatimeDumpImporter struct {
 	apiKey     string
 	httpClient *http.Client
@@ -71,7 +74,7 @@ func (w *WakatimeDumpImporter) Import(user *models.User, minFrom time.Time, maxT
 		close(done)
 	}
 
-	deadline := time.Now().Add(30 * time.Minute)
+	deadline := time.Now().Add(wakatimeDumpPollTimeout)
 	var poll func()
 	poll = func() {
 		if time.Now().After(deadline) {
