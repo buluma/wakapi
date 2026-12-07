@@ -36,7 +36,8 @@ fi
 
 cleanup() {
     if [ -n "$pid" ] && ps -p "$pid" > /dev/null; then
-        kill -TERM "$pid"
+        # Wakapi may exit between the check and the kill (kill_wakapi already sent TERM)
+        kill -TERM "$pid" 2> /dev/null || true
     fi
     if [ "${docker_down-0}" -eq 1 ]; then
         docker compose -f "$script_dir/compose.yml" down
