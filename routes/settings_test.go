@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,12 +10,15 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/mocks"
 	"github.com/muety/wakapi/models"
+	"github.com/muety/wakapi/services/imports"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
+	"gorm.io/gorm"
 )
 
 type SettingsHandlerTestSuite struct {
@@ -141,7 +145,7 @@ func (suite *SettingsHandlerTestSuite) TestSettingsHandler_ActionRegenerateSumma
 }
 
 func (suite *SettingsHandlerTestSuite) TestSettingsHandler_ActionSetWakatimeApiKey_DoesNotFollowRedirects() {
-	suite.Cfg.Env = "dev"  // to allow plain http and loopback addresses in ValidateWakatimeUrl
+	suite.Cfg.Env = "dev" // to allow plain http and loopback addresses in ValidateWakatimeUrl
 	suite.Cfg.Server.PublicNetUrl, _ = url.Parse("http://localhost:3000")
 
 	var redirectTargetHits atomic.Int32
@@ -150,7 +154,7 @@ func (suite *SettingsHandlerTestSuite) TestSettingsHandler_ActionSetWakatimeApiK
 		case config.WakatimeApiUserUrl:
 			http.Redirect(w, r, "/redirected", http.StatusFound)
 		case "/redirected":
-			redirectTargetHits.Add(1)  // must never be hit
+			redirectTargetHits.Add(1) // must never be hit
 			w.WriteHeader(http.StatusOK)
 		default:
 			w.WriteHeader(http.StatusUnauthorized)
@@ -202,4 +206,35 @@ func newWakatimeSettingsRequest(user *models.User, apiUrl string) *http.Request 
 	sharedData := config.NewSharedData()
 	sharedData.Set(config.MiddlewareKeyPrincipal, user)
 	return req.WithContext(context.WithValue(req.Context(), config.KeySharedData, sharedData))
+}
+
+func (suite *SettingsHandlerTestSuite) TestWakatimeImportStart() {
+	user := &models.User{ID: "import-user"}
+	latestTime := time.Now()
+	lookupErr := errors.New("lookup failed")
+	for _, tc := range []struct {
+		name      string
+		latest    *models.Heartbeat
+		lookupErr error
+		want      time.Time
+	}{
+		{name: "first import", want: config.BeginningOfWakatime()},
+		{name: "incremental import", latest: &models.Heartbeat{Time: models.CustomTime(latestTime)}, want: latestTime},
+		{name: "lookup failure", lookupErr: lookupErr},
+	} {
+		suite.Run(tc.name, func() {
+			call := suite.HeartbeatService.On("GetLatestByOriginAndUser", imports.OriginWakatime, user).Return(tc.latest, tc.lookupErr).Once()
+			defer call.Unset()
+			key := "retry_" + tc.name
+			suite.KeyValueService.On("GetString", key).Return((*models.KeyStringValue)(nil), gorm.ErrRecordNotFound).Once()
+			if tc.lookupErr == nil {
+				suite.KeyValueService.On("PutString", &models.KeyStringValue{
+					Key: key, Value: tc.want.Format(time.RFC3339Nano),
+				}).Return(nil).Once()
+			}
+			from, err := suite.Sut.beginWakatimeImport(user, key)
+			suite.ErrorIs(err, tc.lookupErr)
+			suite.True(from.Equal(tc.want))
+		})
+	}
 }

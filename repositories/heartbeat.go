@@ -103,8 +103,12 @@ func (r *HeartbeatRepository) GetLatestByOriginAndUser(origin string, user *mode
 		}).
 		Limit(1)
 	q = r.queryAddTimeSorting(q, true)
-	if err := q.Scan(&heartbeat).Error; err != nil {
-		return nil, err
+	result := q.Scan(&heartbeat)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, nil
 	}
 	return &heartbeat, nil
 }
