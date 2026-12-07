@@ -354,7 +354,7 @@
                 </div>
                 <canvas id="chart-hourly" class="mt-2"></canvas>
                 <div class="hidden placeholder-container flex items-center justify-center h-full flex-col">
-                    <span class="text-md font-semibold text-muted mt-4">No data</span>
+                    <span class="text-md font-semibold text-muted mt-4">{{ if .HourlyBreakdownTooMany }}Too many segments to display{{ else }}No data{{ end }}</span>
                 </div>
             </div>
         </div>

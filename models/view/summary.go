@@ -21,9 +21,11 @@ type SummaryViewModel struct {
 	Timeline            []*TimelineViewModel
 	HourlyBreakdown     []*HourlyBreakdownViewModel
 	HourlyBreakdownFrom time.Time
-	RawQuery            string
-	UserFirstData       time.Time
-	DataRetentionMonths int
+	// HourlyBreakdownTooMany is set when the chart was left empty because it had too many segments to draw
+	HourlyBreakdownTooMany bool
+	RawQuery               string
+	UserFirstData          time.Time
+	DataRetentionMonths    int
 }
 
 type AvailableFilters struct {
@@ -44,6 +46,11 @@ type TimelineItem struct {
 	Duration time.Duration `json:"duration"`
 }
 
+// HourlyBreakdownMergeGap is the largest gap between two of a project's segments that the hourly breakdown draws as one bar.
+// Parallel sessions in other projects split a project's durations into many short ones that barely ever touch,
+// and drawing each one separately quickly exceeds what the chart can render (see https://github.com/muety/wakapi/issues/871).
+const HourlyBreakdownMergeGap = 5 * time.Minute
+
 type HourlyBreakdownsViewModel []*HourlyBreakdownViewModel
 
 type HourlyBreakdownViewModel struct {
@@ -55,7 +62,8 @@ type HourlyBreakdownItems []*HourlyBreakdownItem
 
 type HourlyBreakdownItem struct {
 	FromTime time.Time     `json:"from_time"`
-	Duration time.Duration `json:"duration"`
+	ToTime   time.Time     `json:"to_time"`
+	Duration time.Duration `json:"duration"` // time actually coded, which is less than ToTime - FromTime for merged segments
 	Entity   string        `json:"entity"`
 	Project  string        `json:"-"`
 }
@@ -81,6 +89,7 @@ func NewHourlyBreakdownItems(durations models.Durations, resolve models.AliasRes
 		Map(durations, func(_ int, duration *models.Duration) *HourlyBreakdownItem {
 			return &HourlyBreakdownItem{
 				FromTime: duration.Time.T(),
+				ToTime:   duration.TimeEnd(),
 				Duration: duration.Duration,
 				Entity:   duration.Entity,
 				Project:  duration.Project,
@@ -111,10 +120,43 @@ func NewHourlyBreakdownViewModel(items HourlyBreakdownItems) HourlyBreakdownsVie
 		slice.SortBy(item.Items, func(i, j *HourlyBreakdownItem) bool {
 			return i.FromTime.Before(j.FromTime)
 		})
+		item.Items = mergeHourlyBreakdownItems(item.Items)
 		return item
 	})
 
 	return hourlyBreakdownSorted
+}
+
+// NumItems returns the number of segments the chart would draw.
+func (vm HourlyBreakdownsViewModel) NumItems() int {
+	var n int
+	for _, p := range vm {
+		n += len(p.Items)
+	}
+	return n
+}
+
+// mergeHourlyBreakdownItems joins sorted segments of one project that are at most HourlyBreakdownMergeGap apart.
+func mergeHourlyBreakdownItems(items []*HourlyBreakdownItem) []*HourlyBreakdownItem {
+	merged := make([]*HourlyBreakdownItem, 0, len(items))
+	for _, item := range items {
+		if len(merged) > 0 {
+			last := merged[len(merged)-1]
+			if !item.FromTime.After(last.ToTime.Add(HourlyBreakdownMergeGap)) {
+				if item.ToTime.After(last.ToTime) {
+					last.ToTime = item.ToTime
+				}
+				last.Duration += item.Duration
+				if last.Entity != item.Entity {
+					last.Entity = ""
+				}
+				continue
+			}
+		}
+		copied := *item
+		merged = append(merged, &copied)
+	}
+	return merged
 }
 
 func (s SummaryViewModel) UserDataExpiring() bool {

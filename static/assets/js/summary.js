@@ -546,7 +546,8 @@ function draw(subselection) {
                     return cur.items.map((cur, _) => {
                         let data = wakapiData.hourlyBreakdown.map(() => null)
                         let fromTime = new Date(cur.from_time)
-                        let toTime = new Date(fromTime.getTime() + (cur.duration / 1e9 * 1e3))
+                        // merged segments span more than their coded duration, so draw up to their end time
+                        let toTime = new Date(cur.to_time)
 
                         // "The values for the first bar of a stack are absolute values, all following values of the same stack must be relative to the end of the previous bar"
                         data[i] = [+fromTime - pre, +toTime - pre, `${fromTime.toLocaleTimeString()} - ${toTime.toLocaleTimeString()} (${(cur.duration / 1e9).toString().toHHMMSS()})`]
@@ -561,7 +562,7 @@ function draw(subselection) {
                         return {
                             data,
                             backgroundColor: vibrantColors ? getRandomColor(project) : getColor(project, i % baseColors.length),
-                            label: cur.entity,
+                            label: cur.entity || project,
                             stack: project,
                             skipNull: true,
                         }
