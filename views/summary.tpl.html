@@ -92,7 +92,7 @@
             </div>
             <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
                 <span class="text-xs text-muted font-semibold">Top Language</span>
-                <span class="font-semibold text-xl truncate" title="{{ .MaxByToString 1 }}">{{ .MaxByToString 1 }}</span>
+                <span class="font-semibold text-xl truncate" title="{{ languageLabel (.MaxByToString 1) }}">{{ languageLabel (.MaxByToString 1) }}</span>
             </div>
             <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
                 <span class="text-xs text-muted font-semibold">Top Editor</span>
@@ -427,6 +427,7 @@
     wakapiData.operatingSystems = {{ .OperatingSystems | json }}
     wakapiData.editors = {{ .Editors | json }}
     wakapiData.languages = {{ .Languages | json }}
+    wakapiData.noLanguageLabel = {{ languageLabel "unknown" }}
     wakapiData.machines = {{ .Machines | json }}
     wakapiData.labels = {{ .Labels | json }}
     wakapiData.categories = {{ .Categories | json }}
