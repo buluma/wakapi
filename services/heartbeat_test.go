@@ -240,7 +240,42 @@ func (suite *HeartbeatServiceTestSuite) TestInsertBatchKeepsCountsAccurateOnRetr
 	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{heartbeatAt(100)}))
 	assertCounts(1)
 	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{heartbeatAt(100), heartbeatAt(200)}))
+	total := suite.sut.countCache.Get(suite.sut.countTotalCacheKey())
+	user := suite.sut.countCache.Get(suite.sut.countByUserCacheKey(suite.user.ID))
+	suite.Require().NotNil(total)
+	suite.Require().NotNil(user)
+	suite.EqualValues(2, total.Value())
+	suite.EqualValues(2, user.Value())
 	assertCounts(2)
 	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{heartbeatAt(100), heartbeatAt(200)}))
 	assertCounts(2)
+}
+
+func (suite *HeartbeatServiceTestSuite) TestInsertDoesNotWaitForCount() {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	suite.HeartbeatRepository.On("Count", false).Run(func(mock.Arguments) {
+		close(started)
+		<-release
+	}).Return(int64(0), nil).Once()
+	hb := createTestHeartbeatAt(0, suite.user.ID, "project", time.Unix(100, 0)).Hashed()
+	suite.HeartbeatRepository.On("InsertBatchCounts", []*models.Heartbeat{hb}).Return(map[string]int64{suite.user.ID: 1}, nil).Once()
+
+	countDone := make(chan struct{})
+	go func() {
+		defer close(countDone)
+		_, _ = suite.sut.Count(false)
+	}()
+	<-started
+	writeDone := make(chan error, 1)
+	go func() { writeDone <- suite.sut.Insert(hb) }()
+	select {
+	case err := <-writeDone:
+		suite.NoError(err)
+	case <-time.After(time.Second):
+		suite.Fail("insertion waited for the count query")
+	}
+	close(release)
+	<-countDone
+	suite.Nil(suite.sut.countCache.Get(suite.sut.countTotalCacheKey()), "a count that overlaps an insert must not populate the cache")
 }
