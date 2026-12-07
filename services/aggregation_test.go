@@ -237,7 +237,7 @@ func (suite *AggregationServiceTestSuite) TestAggregationService_LockUsers_Concu
 	var wg sync.WaitGroup
 
 	wg.Add(goroutines)
-	for i := 0; i < goroutines; i++ {
+	for range goroutines {
 		go func() {
 			defer wg.Done()
 			if err := sut.lockUsers(datastructure.New("u1")); err == nil {
@@ -263,7 +263,7 @@ func (suite *AggregationServiceTestSuite) TestAggregationService_LockUsers_Concu
 	var wg sync.WaitGroup
 
 	wg.Add(total)
-	for i := 0; i < total; i++ {
+	for i := range total {
 		if i%2 == 0 {
 			go func() {
 				defer wg.Done()

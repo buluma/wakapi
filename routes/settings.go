@@ -59,7 +59,7 @@ type actionResult struct {
 	code    int
 	success string
 	error   string
-	values  *map[string]interface{}
+	values  *map[string]any
 }
 
 const valueInviteCode = "invite_code"
@@ -935,7 +935,7 @@ func (h *SettingsHandler) actionGenerateInvite(w http.ResponseWriter, r *http.Re
 		http.StatusOK,
 		"Successfully generated new invite code (see below)",
 		"",
-		&map[string]interface{}{
+		&map[string]any{
 			valueInviteCode: inviteCode,
 		},
 	}
@@ -1126,7 +1126,7 @@ func (h *SettingsHandler) actionWebAuthnDelete(w http.ResponseWriter, r *http.Re
 	return actionResult{http.StatusOK, "webauthn authenticator deleted successfully", "", nil}
 }
 
-func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter, args *map[string]interface{}) *view.SettingsViewModel {
+func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter, args *map[string]any) *view.SettingsViewModel {
 	user := middlewares.GetPrincipal(r)
 
 	// mappings
@@ -1137,10 +1137,8 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 	if err != nil {
 		conf.Log().Request(r).Error("error while building alias map", "error", err)
 		return &view.SettingsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
+			SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
+			User:            user,
 		}
 	}
 	aliasMap := make(map[string][]*models.Alias)
@@ -1171,10 +1169,8 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 	if err != nil {
 		conf.Log().Request(r).Error("error while building settings project label map", "error", err)
 		return &view.SettingsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
+			SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
+			User:            user,
 		}
 	}
 
@@ -1198,10 +1194,8 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 	if err != nil {
 		conf.Log().Request(r).Error("error while fetching projects", "error", err)
 		return &view.SettingsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
+			SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
+			User:            user,
 		}
 	}
 
@@ -1216,10 +1210,8 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 	if err != nil {
 		conf.Log().Request(r).Error("error while user's heartbeats range", "user", user.ID, "error", err)
 		return &view.SettingsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
+			SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
+			User:            user,
 		}
 	}
 
@@ -1240,10 +1232,8 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 	if err != nil {
 		conf.Log().Request(r).Error("error while fetching user's api keys", "user", user.ID, "error", err)
 		return &view.SettingsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
+			SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
+			User:            user,
 		}
 	}
 	for _, apiKey := range apiKeys {
@@ -1257,10 +1247,8 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 	if h.WebAuthnSrvc.LoadCredentialIntoUser(user) != nil {
 		conf.Log().Request(r).Error("error while loading webauthn credentials into user", "user", user.ID, "error", err)
 		return &view.SettingsViewModel{
-			SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				User:            user,
-			},
+			SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
+			User:            user,
 		}
 	}
 
@@ -1316,7 +1304,7 @@ func (h *SettingsHandler) isAggregationLocked(userId string) bool {
 	return locked || h.aggregationSrvc.IsLocked(userId)
 }
 
-func getVal[T any](values *map[string]interface{}, key string, fallback T) T {
+func getVal[T any](values *map[string]any, key string, fallback T) T {
 	if values == nil {
 		return fallback
 	}

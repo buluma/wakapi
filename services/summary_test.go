@@ -730,7 +730,7 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_HeartbeatCreateEvent_Cl
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: heartbeat,
 		},
 	})
@@ -758,7 +758,7 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_HeartbeatCreateEvent_Ke
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: heartbeat,
 		},
 	})
@@ -791,7 +791,7 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_HeartbeatCreateEvent_Sk
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: firstHeartbeat,
 		},
 	})
@@ -800,7 +800,7 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_HeartbeatCreateEvent_Sk
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: secondHeartbeat,
 		},
 	})
@@ -859,7 +859,7 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_Aliased_CacheRetrievalA
 	// 3. Evict cache via TopicAlias event
 	eventBus.Publish(hub.Message{
 		Name: config.TopicAlias,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldUserId: suite.TestUser.ID,
 		},
 	})
@@ -898,7 +898,7 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_Aliased_CacheEviction_T
 	// 3. Evict cache via TopicProjectLabel event
 	eventBus.Publish(hub.Message{
 		Name: config.TopicProjectLabel,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldUserId: suite.TestUser.ID,
 		},
 	})

@@ -480,7 +480,7 @@ func (srv *HeartbeatService) notifyBatch(heartbeats []*models.Heartbeat) {
 	for _, hb := range heartbeats {
 		srv.eventBus.Publish(hub.Message{
 			Name:   config.EventHeartbeatCreate,
-			Fields: map[string]interface{}{config.FieldPayload: hb},
+			Fields: map[string]any{config.FieldPayload: hb},
 		})
 	}
 }

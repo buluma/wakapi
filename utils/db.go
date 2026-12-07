@@ -73,7 +73,7 @@ func QuoteDbIdentifier(db *gorm.DB, identifier string) string {
 
 // QuoteSql quotes a SQL statement with the given identifiers.
 func QuoteSql(db *gorm.DB, queryTemplate string, identifiers ...string) string {
-	quotedIdentifiers := make([]interface{}, len(identifiers))
+	quotedIdentifiers := make([]any, len(identifiers))
 	for i, identifier := range identifiers {
 		quotedIdentifiers[i] = QuoteDbIdentifier(db, identifier)
 	}

@@ -12,7 +12,7 @@ import (
 func ParseJsonDropKeys[T any](r io.Reader, dropKeys ...string) (T, error) {
 	var (
 		result       T
-		resultTmp    map[string]interface{}
+		resultTmp    map[string]any
 		resultTmpBuf = new(bytes.Buffer)
 	)
 	if err := json.NewDecoder(r).Decode(&resultTmp); err != nil {

@@ -441,7 +441,7 @@ func (c *appConfig) IsImportHostWhitelisted(host string) bool {
 func (c *securityConfig) ParseTrustReverseProxyIPs() {
 	c.trustReverseProxyIpsParsed = make([]net.IPNet, 0)
 
-	for _, ip := range strings.Split(c.TrustReverseProxyIps, ",") {
+	for ip := range strings.SplitSeq(c.TrustReverseProxyIps, ",") {
 		// the config value is empty by default
 		if ip == "" {
 			continue
@@ -849,8 +849,8 @@ func loadSecretFiles() {
 		}
 		k, v := parts[0], parts[1]
 
-		if strings.HasSuffix(k, "_FILE") {
-			key := strings.TrimSuffix(k, "_FILE")
+		if before, ok := strings.CutSuffix(k, "_FILE"); ok {
+			key := before
 			if os.Getenv(key) != "" {
 				slog.Error("both environment variables are set (but are exclusive)", "var", key, "fileVar", k)
 				os.Exit(1)

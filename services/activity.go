@@ -89,8 +89,6 @@ func (s *ActivityService) getChartPastYear(user *models.User, darkTheme, hideAtt
 
 	// fetch summaries
 	for i, interval := range intervals {
-		i := i // https://github.com/golang/go/wiki/CommonMistakes#using-reference-to-loop-iterator-variable
-		interval := interval
 
 		wp.Submit(func() {
 			summary, err := s.summaryService.Retrieve(interval[0], interval[1], user, nil, nil)

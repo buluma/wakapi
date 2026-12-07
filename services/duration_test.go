@@ -691,7 +691,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_HeartbeatCreateEvent_
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: &models.Heartbeat{
 				User:   suite.TestUser,
 				UserID: suite.TestUser.ID,
@@ -706,7 +706,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_HeartbeatCreateEvent_
 	// 2. Subsequent heartbeat with timestamp after dirtyFrom: skips DeleteByUserAfter
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: &models.Heartbeat{
 				User:   suite.TestUser,
 				UserID: suite.TestUser.ID,
@@ -723,7 +723,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_HeartbeatCreateEvent_
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: &models.Heartbeat{
 				User:   suite.TestUser,
 				UserID: suite.TestUser.ID,
@@ -765,12 +765,12 @@ func (suite *DurationServiceTestSuite) TestDurationService_Pending_Regenerations
 
 	const racers = 50
 	acquired := make(chan bool, racers)
-	for i := 0; i < racers; i++ {
+	for range racers {
 		go func() { acquired <- sut.acquirePending(suite.TestUser.ID) }()
 	}
 
 	wins := 0
-	for i := 0; i < racers; i++ {
+	for range racers {
 		if <-acquired {
 			wins++
 		}
@@ -782,11 +782,11 @@ func (suite *DurationServiceTestSuite) TestDurationService_Pending_Regenerations
 
 	// distinct users should not interfere with each other
 	others := make(chan bool, racers)
-	for i := 0; i < racers; i++ {
+	for i := range racers {
 		userId := fmt.Sprintf("user_%d", i)
 		go func() { others <- sut.acquirePending(userId) }()
 	}
-	for i := 0; i < racers; i++ {
+	for range racers {
 		assert.True(suite.T(), <-others)
 	}
 }

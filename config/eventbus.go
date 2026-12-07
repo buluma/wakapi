@@ -4,7 +4,7 @@ import "github.com/leandro-lugaresi/hub"
 
 type ApplicationEvent struct {
 	Type    string
-	Payload interface{}
+	Payload any
 }
 
 const (

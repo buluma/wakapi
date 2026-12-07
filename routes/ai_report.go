@@ -23,10 +23,8 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 	}
 	user := middlewares.GetPrincipal(r)
 	vm := aiReportViewModel{
-		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-			SharedViewModel: view.NewSharedViewModel(h.config, nil),
-			User:            user,
-		},
+		SharedViewModel: view.NewSharedViewModel(h.config, nil),
+		User:            user,
 	}
 	now := time.Now().In(user.TZ())
 	q := r.URL.Query()

@@ -22,10 +22,8 @@ func TestMainMenuOmitsLeaderboard(t *testing.T) {
 	Init()
 
 	vm := view.SetupViewModel{
-		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-			SharedViewModel: view.NewSharedViewModel(cfg, nil),
-			User:            &models.User{ID: "menu-test"},
-		},
+		SharedViewModel: view.NewSharedViewModel(cfg, nil),
+		User:            &models.User{ID: "menu-test"},
 	}
 	var output bytes.Buffer
 	require.NoError(t, templates["menu-main.tpl.html"].Execute(&output, vm))

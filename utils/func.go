@@ -7,7 +7,7 @@ import (
 )
 
 // WithRecovery executes a given function while recovering from panics and returning them as an errors
-func WithRecovery(fn func(...interface{}), args ...interface{}) (err error) {
+func WithRecovery(fn func(...any), args ...any) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			stackbuf := make([]byte, 1<<16)
@@ -21,7 +21,7 @@ func WithRecovery(fn func(...interface{}), args ...interface{}) (err error) {
 
 // WithRecovery1 executes a given function with one parameter while recovering from panics and returning them as an errors
 func WithRecovery1[T any](fn func(T), a1 T) (err error) {
-	return WithRecovery(func(args ...interface{}) {
+	return WithRecovery(func(args ...any) {
 		fn(args[0].(T))
 	}, a1)
 }

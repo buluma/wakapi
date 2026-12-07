@@ -35,7 +35,7 @@ func (f CredentialFlags) Value() (driver.Value, error) {
 // It expects the stored value to be an integer representation of
 // protocol.AuthenticatorFlags and reconstructs the higher-level
 // webauthn.CredentialFlags via webauthn.NewCredentialFlags.
-func (f *CredentialFlags) Scan(value interface{}) error {
+func (f *CredentialFlags) Scan(value any) error {
 	if value == nil {
 		*f = CredentialFlags{}
 		return nil

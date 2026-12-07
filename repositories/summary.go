@@ -40,7 +40,7 @@ func (r *SummaryRepository) GetAll() ([]*models.Summary, error) {
 func (r *SummaryRepository) InsertWithRetry(summary *models.Summary) (err error) {
 	// in case of duplicate key error, retry inserting up to three times
 	// https://github.com/muety/wakapi/issues/877
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		err = r.Insert(summary)
 		if err == nil || !errors.Is(err, gorm.ErrDuplicatedKey) {
 			return err

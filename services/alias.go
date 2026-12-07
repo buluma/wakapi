@@ -112,7 +112,7 @@ func (srv *AliasService) Create(alias *models.Alias) (*models.Alias, error) {
 
 	srv.eventBus.Publish(hub.Message{
 		Name:   config.EventAliasCreate,
-		Fields: map[string]interface{}{config.FieldUserId: alias.UserID},
+		Fields: map[string]any{config.FieldUserId: alias.UserID},
 	})
 
 	return result, nil
@@ -133,7 +133,7 @@ func (srv *AliasService) Delete(alias *models.Alias) error {
 
 	srv.eventBus.Publish(hub.Message{
 		Name:   config.EventAliasDelete,
-		Fields: map[string]interface{}{config.FieldUserId: alias.UserID},
+		Fields: map[string]any{config.FieldUserId: alias.UserID},
 	})
 
 	return err
@@ -164,7 +164,7 @@ func (srv *AliasService) DeleteMulti(aliases []*models.Alias) error {
 		go srv.MayInitializeUser(k)
 		srv.eventBus.Publish(hub.Message{
 			Name:   config.EventAliasDelete,
-			Fields: map[string]interface{}{config.FieldUserId: k},
+			Fields: map[string]any{config.FieldUserId: k},
 		})
 	}
 

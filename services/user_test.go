@@ -242,7 +242,7 @@ func (suite *UserServiceTestSuite) TestUserService_ApiKeyDeleteEvent_FlushesUser
 	// 2. Simulate deletion of the additional API key, as published by ApiKeyService.Delete()
 	eventBus.Publish(hub.Message{
 		Name: config.EventApiKeyDelete,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: &models.ApiKey{ApiKey: deletedApiKey, UserID: TestUserID},
 			config.FieldUserId:  TestUserID,
 		},

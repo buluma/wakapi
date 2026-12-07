@@ -12,9 +12,9 @@ const (
 )
 
 type SharedData struct {
-	*lib.ConcurrentMap[SharedDataKey, interface{}]
+	*lib.ConcurrentMap[SharedDataKey, any]
 }
 
 func NewSharedData() *SharedData {
-	return &SharedData{lib.NewConcurrentMap[SharedDataKey, interface{}]()}
+	return &SharedData{lib.NewConcurrentMap[SharedDataKey, any]()}
 }

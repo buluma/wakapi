@@ -93,7 +93,6 @@ func (w *WakatimeHeartbeatsImporter) Import(user *models.User, minFrom time.Time
 		wp := pond.NewPool(maxWorkers)
 
 		for _, d := range days {
-			d := d // https://github.com/golang/go/wiki/CommonMistakes#using-reference-to-loop-iterator-variable
 
 			wp.Submit(func() {
 				defer time.Sleep(throttleDelay)

@@ -140,7 +140,7 @@ type IUserRepository interface {
 	Count() (int64, error)
 	InsertOrGet(*models.User) (*models.User, bool, error)
 	Update(*models.User) (*models.User, error)
-	UpdateField(*models.User, string, interface{}) (*models.User, error)
+	UpdateField(*models.User, string, any) (*models.User, error)
 	Delete(*models.User) error
 	DeleteTx(*models.User, *gorm.DB) error
 }

@@ -238,16 +238,16 @@ func extractOS(parts []string) string {
 
 	osPart := parts[1]
 
-	if strings.HasPrefix(osPart, "(") { // handle OS inside parentheses: "(Linux-4.15.0...)"
-		osPart = strings.TrimPrefix(osPart, "(")
+	if after, ok := strings.CutPrefix(osPart, "("); ok { // handle OS inside parentheses: "(Linux-4.15.0...)"
+		osPart = after
 		osPart = strings.Split(osPart, ")")[0]
 		osPart = strings.Split(osPart, " ")[0]
-		os := strings.Split(osPart, "-")[0]
+		os, _, _ := strings.Cut(osPart, "-")
 		return strings.Split(os, "_")[0]
 	}
 
 	if strings.Contains(osPart, "-") || strings.Contains(osPart, "_") { // handle standalone OS like "linux_x86-64"
-		candidate := strings.Split(osPart, "-")[0]
+		candidate, _, _ := strings.Cut(osPart, "-")
 		candidate = strings.Split(candidate, "_")[0]
 		if knownOs.Contain(strings.ToLower(candidate)) {
 			return candidate
@@ -283,7 +283,7 @@ func extractEditor(ua string, parts []string, aiModel string) string {
 			continue // valid editors usually have a version slash (Editor/1.0)
 		}
 
-		name := strings.Split(p, "/")[0]
+		name, _, _ := strings.Cut(p, "/")
 		nameLower := strings.ToLower(name)
 
 		if nameLower == "wakatime" || editorMiddlewares.Contain(nameLower) {
@@ -363,7 +363,7 @@ func extractAiModel(ua string, parts []string) string {
 		return ""
 	}
 
-	c0Name := strings.Split(candidates[0], "/")[0]
+	c0Name, _, _ := strings.Cut(candidates[0], "/")
 	if isAiHarness(strings.ToLower(c0Name)) {
 		return "" // first token is the AI harness itself (e.g. Claude/2.1.118 in PyCharm)
 	}

@@ -210,7 +210,7 @@ func (m *WakatimeRelayMiddleware) send(method, url string, body io.Reader, heade
 			if n == maxAuthFailuresPerHour {
 				m.eventBus.Publish(hub.Message{
 					Name:   config.EventWakatimeFailure,
-					Fields: map[string]interface{}{config.FieldUser: forUser, config.FieldPayload: n},
+					Fields: map[string]any{config.FieldUser: forUser, config.FieldPayload: n},
 				})
 			}
 			return fmt.Errorf("failed to relay wakatime heartbeat due to authorization error (user %s, status %d, consecutive failures: %d): %w", forUser.ID, response.StatusCode, n, errRelayPermanent)
@@ -240,14 +240,14 @@ func (m *WakatimeRelayMiddleware) filterByCache(r *http.Request) ([]byte, error)
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 
-	var rawData interface{}
+	var rawData any
 	if err := json.NewDecoder(bytes.NewReader(body)).Decode(&rawData); err != nil {
 		return nil, err
 	}
 
-	newData := make([]interface{}, 0, len(heartbeats))
+	newData := make([]any, 0, len(heartbeats))
 
-	process := func(heartbeat *models.Heartbeat, rawData interface{}) {
+	process := func(heartbeat *models.Heartbeat, rawData any) {
 		if heartbeat == nil {
 			return // just in case client send [null] or sth., shouldn't happen though
 		}
@@ -259,12 +259,12 @@ func (m *WakatimeRelayMiddleware) filterByCache(r *http.Request) ([]byte, error)
 		}
 	}
 
-	if _, isList := rawData.([]interface{}); isList {
+	if _, isList := rawData.([]any); isList {
 		for i, hb := range heartbeats {
-			process(hb, rawData.([]interface{})[i])
+			process(hb, rawData.([]any)[i])
 		}
 	} else if len(heartbeats) > 0 {
-		process(heartbeats[0], rawData.(interface{}))
+		process(heartbeats[0], rawData.(any))
 	}
 
 	if len(newData) == 0 {

@@ -15,7 +15,7 @@ type HeartbeatsViewModel struct {
 }
 
 type HeartbeatResponseViewModel struct {
-	Responses [][]interface{} `json:"responses"`
+	Responses [][]any `json:"responses"`
 }
 
 type HeartbeatCreationResult struct {
@@ -52,8 +52,8 @@ type HeartbeatResponseData struct {
 	// - https://github.com/wakatime/wakatime-cli/blob/660b2b9702f3bc598e96cb8b8e9f459a6c2928c3/pkg/api/heartbeat.go#L152
 	// - https://github.com/wakatime/wakatime-cli/blob/660b2b9702f3bc598e96cb8b8e9f459a6c2928c3/cmd/heartbeat/heartbeat.go#L151
 	// - https://github.com/wakatime/browser-wakatime/blob/77d0963d93552756f52e72ed57f0d2f6f7d6239f/src/core/WakaTimeCore.ts#L208
-	Data  interface{} `json:"data"`
-	Error interface{} `json:"error"`
+	Data  any `json:"data"`
+	Error any `json:"error"`
 }
 
 // Incomplete, for now, only the subset of fields is implemented
@@ -134,7 +134,7 @@ func copyBool(b *bool) *bool {
 
 func HeartbeatsToCompat(entries []*models.Heartbeat) []*HeartbeatEntry {
 	out := make([]*HeartbeatEntry, len(entries))
-	for i := 0; i < len(entries); i++ {
+	for i := range entries {
 		entry := entries[i]
 		out[i] = &HeartbeatEntry{
 			Id:            strconv.FormatUint(entry.ID, 10),

@@ -428,14 +428,14 @@ func (srv *UserService) FlushUserCache(userId string) {
 func (srv *UserService) notifyUpdate(user *models.User) {
 	srv.eventBus.Publish(hub.Message{
 		Name:   config.EventUserUpdate,
-		Fields: map[string]interface{}{config.FieldPayload: user},
+		Fields: map[string]any{config.FieldPayload: user},
 	})
 }
 
 func (srv *UserService) notifyDelete(user *models.User) {
 	srv.eventBus.Publish(hub.Message{
 		Name:   config.EventUserDelete,
-		Fields: map[string]interface{}{config.FieldPayload: user},
+		Fields: map[string]any{config.FieldPayload: user},
 	})
 }
 

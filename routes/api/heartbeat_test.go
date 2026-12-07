@@ -97,11 +97,11 @@ func TestHeartbeatHandler_Post_Timeliness(t *testing.T) {
 
 		// Check first heartbeat (timely) - should be 201
 		assert.Equal(t, float64(http.StatusCreated), response.Responses[0][1])
-		assert.Nil(t, response.Responses[0][0].(map[string]interface{})["error"])
+		assert.Nil(t, response.Responses[0][0].(map[string]any)["error"])
 
 		// Check second heartbeat (untimely) - should be 400
 		assert.Equal(t, float64(http.StatusBadRequest), response.Responses[1][1])
-		assert.Equal(t, "invalid heartbeat object", response.Responses[1][0].(map[string]interface{})["error"])
+		assert.Equal(t, "invalid heartbeat object", response.Responses[1][0].(map[string]any)["error"])
 
 		heartbeatServiceMock.AssertExpectations(t)
 	})

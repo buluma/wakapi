@@ -1,5 +1,7 @@
 package models
 
+import "slices"
+
 import "strings"
 
 // AliasResolver returns the alias of an Entity, given its original name. I.e., it returns Alias.Key, given an Alias.Value
@@ -25,12 +27,7 @@ func (a *Alias) IsValid() bool {
 }
 
 func (a *Alias) validateType() bool {
-	for _, t := range SummaryTypes() {
-		if a.Type == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(SummaryTypes(), a.Type)
 }
 
 func (a *Alias) validateWildcard() bool {
