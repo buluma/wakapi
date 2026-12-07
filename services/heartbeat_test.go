@@ -1,15 +1,19 @@
 package services
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"github.com/leandro-lugaresi/hub"
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/mocks"
 	"github.com/muety/wakapi/models"
+	"github.com/muety/wakapi/repositories"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
+	"gorm.io/gorm"
 )
 
 type HeartbeatServiceTestSuite struct {
@@ -210,4 +214,33 @@ func (suite *HeartbeatServiceTestSuite) TestHeartbeatService_GetLatestByFilters_
 	}, 2*time.Second, 20*time.Millisecond)
 
 	suite.HeartbeatRepository.AssertNumberOfCalls(suite.T(), "GetLatestByFilters", 1)
+}
+
+func (suite *HeartbeatServiceTestSuite) TestInsertBatchKeepsCountsAccurateOnRetry() {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(suite.T().TempDir(), "heartbeats.db")), &gorm.Config{})
+	suite.Require().NoError(err)
+	suite.Require().NoError(db.AutoMigrate(&models.User{}, &models.Heartbeat{}))
+	sqlDB, err := db.DB()
+	suite.Require().NoError(err)
+	suite.T().Cleanup(func() { suite.NoError(sqlDB.Close()) })
+
+	suite.sut.repository = repositories.NewHeartbeatRepository(db)
+	heartbeatAt := func(seconds int64) *models.Heartbeat {
+		return createTestHeartbeatAt(0, suite.user.ID, "project", time.Unix(seconds, 0)).Hashed()
+	}
+	assertCounts := func(want int64) {
+		total, err := suite.sut.Count(false)
+		suite.Require().NoError(err)
+		suite.Equal(want, total)
+		count, err := suite.sut.CountByUser(suite.user)
+		suite.Require().NoError(err)
+		suite.Equal(want, count)
+	}
+
+	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{heartbeatAt(100)}))
+	assertCounts(1)
+	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{heartbeatAt(100), heartbeatAt(200)}))
+	assertCounts(2)
+	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{heartbeatAt(100), heartbeatAt(200)}))
+	assertCounts(2)
 }

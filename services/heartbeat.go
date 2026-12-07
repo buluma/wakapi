@@ -20,7 +20,7 @@ import (
 type HeartbeatService struct {
 	config              *config.Config
 	cache               *ttlcache.Cache[string, any]
-	countCache          *ttlcache.Cache[string, int64] // deliberately separate from cache, so count increments don't contend with the heartbeat cache's cacheLock
+	countCache          *ttlcache.Cache[string, int64] // deliberately separate from cache, so count operations don't contend with the heartbeat cache's cacheLock
 	eventBus            *hub.Hub
 	repository          repositories.IHeartbeatRepository
 	languageMappingSrvc ILanguageMappingService
@@ -59,8 +59,6 @@ func NewHeartbeatService(heartbeatRepo repositories.IHeartbeatRepository, langua
 	go func(sub *hub.Subscription) {
 		for m := range sub.Receiver {
 			heartbeat := m.Fields[config.FieldPayload].(*models.Heartbeat)
-			srv.incrementCount(srv.countByUserCacheKey(heartbeat.UserID), 1) // increment doesn't update expiration time
-			srv.incrementCount(srv.countTotalCacheKey(), 1)
 			srv.checkInvalidateRangeCache(heartbeat)
 			srv.updateLatestHeartbeatCache(heartbeat)
 		}
@@ -69,17 +67,25 @@ func NewHeartbeatService(heartbeatRepo repositories.IHeartbeatRepository, langua
 	return srv
 }
 
-func (srv *HeartbeatService) incrementCount(key string, delta int64) {
+func (srv *HeartbeatService) invalidateCounts(heartbeats []*models.Heartbeat) {
+	// Serialize invalidation with cache fills so a read that started before
+	// the insert committed cannot leave a stale count in the cache.
 	srv.countLock.Lock()
 	defer srv.countLock.Unlock()
-	if item := srv.countCache.Get(key); item != nil {
-		srv.countCache.Set(key, item.Value()+delta, ttlcache.PreviousOrDefaultTTL)
+	srv.countCache.Delete(srv.countTotalCacheKey())
+	for _, heartbeat := range heartbeats {
+		srv.countCache.Delete(srv.countByUserCacheKey(heartbeat.UserID))
 	}
 }
 
 func (srv *HeartbeatService) Insert(heartbeat *models.Heartbeat) error {
 	go srv.updateEntityUserCacheByHeartbeat(heartbeat)
-	return srv.repository.InsertBatch([]*models.Heartbeat{heartbeat})
+	heartbeats := []*models.Heartbeat{heartbeat}
+	if err := srv.repository.InsertBatch(heartbeats); err != nil {
+		return err
+	}
+	srv.invalidateCounts(heartbeats)
+	return nil
 }
 
 func (srv *HeartbeatService) InsertBatch(heartbeats []*models.Heartbeat) error {
@@ -102,12 +108,16 @@ func (srv *HeartbeatService) InsertBatch(heartbeats []*models.Heartbeat) error {
 
 	err := srv.repository.InsertBatch(filteredHeartbeats)
 	if err == nil {
+		srv.invalidateCounts(filteredHeartbeats)
 		go srv.notifyBatch(filteredHeartbeats)
 	}
 	return err
 }
 
 func (srv *HeartbeatService) Count(approximate bool) (int64, error) {
+	srv.countLock.Lock()
+	defer srv.countLock.Unlock()
+
 	if item := srv.countCache.Get(srv.countTotalCacheKey()); item != nil {
 		return item.Value(), nil
 	}
@@ -119,6 +129,9 @@ func (srv *HeartbeatService) Count(approximate bool) (int64, error) {
 }
 
 func (srv *HeartbeatService) CountByUser(user *models.User) (int64, error) {
+	srv.countLock.Lock()
+	defer srv.countLock.Unlock()
+
 	key := srv.countByUserCacheKey(user.ID)
 	if item := srv.countCache.Get(key); item != nil {
 		return item.Value(), nil
@@ -131,6 +144,9 @@ func (srv *HeartbeatService) CountByUser(user *models.User) (int64, error) {
 }
 
 func (srv *HeartbeatService) CountByUsers(users []*models.User) ([]*models.CountByUser, error) {
+	srv.countLock.Lock()
+	defer srv.countLock.Unlock()
+
 	missingUsers := make([]*models.User, 0, len(users))
 	userCounts := make([]*models.CountByUser, 0, len(users))
 
