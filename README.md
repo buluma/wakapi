@@ -293,9 +293,10 @@ See our [Swagger API Documentation](https://wakapi.dev/swagger-ui).
 
 ### Generating Swagger docs
 
+CI fails when the committed docs differ from the code. This regenerates them with the swag version pinned in `go.mod`:
+
 ```bash
-$ go install github.com/swaggo/swag/cmd/swag@latest
-$ swag init -o static/docs
+$ ./scripts/check_api_docs.sh
 ```
 
 ## 🤝 Integrations

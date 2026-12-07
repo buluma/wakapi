@@ -579,6 +579,18 @@ const docTemplate = `{
                         "description": "Project label to filter by",
                         "name": "label",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma separated list of branches to filter by",
+                        "name": "branches",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Keystroke timeout in minutes used to join heartbeats into durations (1-60, defaults to the user's preference)",
+                        "name": "timeout",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1089,6 +1101,10 @@ const docTemplate = `{
                 "ai_line_changes": {
                     "type": "integer"
                 },
+                "ai_model": {
+                    "description": "ignored because model might be parsed differently by wakatime",
+                    "type": "string"
+                },
                 "ai_output_tokens": {
                     "type": "integer"
                 },
@@ -1117,6 +1133,9 @@ const docTemplate = `{
                 },
                 "entity": {
                     "type": "string"
+                },
+                "human_follow_up": {
+                    "type": "boolean"
                 },
                 "human_line_changes": {
                     "type": "integer"
@@ -1154,7 +1173,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "time": {
-                    "description": "note: on sqlite, table will have an additional column ` + "`" + `time_real` + "`" + `, introduced \"manually\" by migration 20260111\nsee https://github.com/muety/wakapi/issues/882 for details",
+                    "description": "note: on sqlite, the time column is stored as INTEGER (Unix epoch milliseconds) rather than TEXT\nsee https://github.com/muety/wakapi/issues/882 for details",
                     "type": "number"
                 },
                 "type": {
@@ -1331,6 +1350,9 @@ const docTemplate = `{
                 "ai_line_changes": {
                     "type": "integer"
                 },
+                "ai_model": {
+                    "type": "string"
+                },
                 "ai_output_tokens": {
                     "type": "integer"
                 },
@@ -1354,6 +1376,10 @@ const docTemplate = `{
                 },
                 "entity": {
                     "type": "string"
+                },
+                "human_follow_up": {
+                    "description": "omitted and explicit false mean different things",
+                    "type": "boolean"
                 },
                 "human_line_changes": {
                     "type": "integer"
@@ -1936,6 +1962,9 @@ const docTemplate = `{
         "v1.UserAgentEntry": {
             "type": "object",
             "properties": {
+                "ai_model": {
+                    "type": "string"
+                },
                 "editor": {
                     "type": "string"
                 },
