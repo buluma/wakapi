@@ -125,6 +125,11 @@ start_wakapi_background "../wakapi" "$config"
 kill_wakapi
 rm -f wakapi_testing.db
 
+if [ "$DB_TYPE" == "mysql" ] || [ "$DB_TYPE" == "mariadb" ]; then
+    (cd "$script_dir/.." && WAKAPI_TEST_MYSQL_DSN="wakapi:wakapi@tcp(127.0.0.1:53306)/wakapi?parseTime=true" \
+        CGO_ENABLED=0 go test ./repositories -run '^TestOptimizeMySQLTable$' -count=1)
+fi
+
 # Only sqlite has data
 if [ "$DB_TYPE" == "sqlite" ]; then
     echo "Creating database and schema ..."
