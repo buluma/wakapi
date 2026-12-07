@@ -139,6 +139,10 @@ type IActivityService interface {
 	GetChart(*models.User, *models.IntervalKey, bool, bool, bool) (string, error)
 }
 
+type IAIReportService interface {
+	Get(context.Context, time.Time, time.Time, *models.User) (models.AIReport, models.CodeReviewStats, error)
+}
+
 type IReportService interface {
 	Schedule()
 	SendReport(*models.User, time.Duration) error
