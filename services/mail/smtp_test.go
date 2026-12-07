@@ -11,10 +11,12 @@ $ docker run --rm -it -p 5000:80 -p 2525:25 -p 8080:80 rnwood/smtp4Dev
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
+	"net/smtp"
 	"testing"
 	"time"
 
@@ -224,23 +226,73 @@ func (c *Smtp4DevClient) CountMessages() (int, error) {
 
 func (c *Smtp4DevClient) SetNoTls() error {
 	slog.Info("[smtp4Dev] disabling tls encryption")
-	err := c.SetConfigValue("tlsMode", "None")
+	if err := c.SetConfigValue("tlsMode", "None"); err != nil {
+		return err
+	}
 	time.Sleep(2 * time.Second)
-	return err
+	return c.waitForTlsMode("None")
 }
 
 func (c *Smtp4DevClient) SetForcedTls() error {
 	slog.Info("[smtp4Dev] enabling forced tls encryption")
-	err := c.SetConfigValue("tlsMode", "ImplicitTls")
+	if err := c.SetConfigValue("tlsMode", "ImplicitTls"); err != nil {
+		return err
+	}
 	time.Sleep(2 * time.Second)
-	return err
+	return c.waitForTlsMode("ImplicitTls")
 }
 
 func (c *Smtp4DevClient) SetStartTls() error {
 	slog.Info("[smtp4Dev] enabling tls encryption via starttls")
-	err := c.SetConfigValue("tlsMode", "StartTls")
+	if err := c.SetConfigValue("tlsMode", "StartTls"); err != nil {
+		return err
+	}
 	time.Sleep(2 * time.Second)
-	return err
+	return c.waitForTlsMode("StartTls")
+}
+
+// waitForTlsMode waits until the SMTP port speaks the given tlsMode. smtp4dev restarts to apply
+// it, and until then the old server, or none, answers.
+func (c *Smtp4DevClient) waitForTlsMode(mode string) error {
+	deadline := time.Now().Add(30 * time.Second)
+	var err error
+	for time.Now().Before(deadline) {
+		if err = probeTlsMode(mode); err == nil {
+			return nil
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return fmt.Errorf("smtp4Dev did not switch to tls mode %s: %w", mode, err)
+}
+
+func probeTlsMode(mode string) error {
+	address := net.JoinHostPort(Smtp4DevHost, fmt.Sprintf("%d", Smtp4DevPort))
+	dialer := &net.Dialer{Timeout: time.Second}
+	var conn net.Conn
+	var err error
+	if mode == "ImplicitTls" {
+		conn, err = tls.DialWithDialer(dialer, "tcp", address, &tls.Config{InsecureSkipVerify: true})
+	} else {
+		conn, err = dialer.Dial("tcp", address)
+	}
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(2 * time.Second))
+
+	client, err := smtp.NewClient(conn, Smtp4DevHost)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err := client.Hello("localhost"); err != nil {
+		return err
+	}
+	if startTls, _ := client.Extension("STARTTLS"); startTls != (mode == "StartTls") {
+		return fmt.Errorf("STARTTLS offered: %v", startTls)
+	}
+	return nil
 }
 
 func (c *Smtp4DevClient) CreateTestUsers() error {
