@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/duke-git/lancet/v2/condition"
@@ -358,6 +359,24 @@ func (s *Summary) MaxBy(entityType uint8) *SummaryItem {
 		}
 	}
 	return max
+}
+
+// MaxKnownByToString returns the key of the largest item that is not "unknown", or "-" when there is none.
+// E.g. time without a language is mostly foreground apps and browsing, which shouldn't count as a top language.
+func (s *Summary) MaxKnownByToString(entityType uint8) string {
+	var max *SummaryItem
+	for _, item := range *s.MappedItems()[entityType] {
+		if strings.EqualFold(item.Key, UnknownSummaryKey) {
+			continue
+		}
+		if max == nil || item.Total > max.Total {
+			max = item
+		}
+	}
+	if max == nil {
+		return "-"
+	}
+	return max.Key
 }
 
 func (s *Summary) MaxByToString(entityType uint8) string {

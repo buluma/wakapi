@@ -247,7 +247,7 @@ function draw(subselection) {
                 }],
                 labels: wakapiData.languages
                     .slice(0, Math.min(showTopN[3], wakapiData.languages.length))
-                    .map(p => p.key.toLowerCase() === 'unknown' ? wakapiData.noLanguageLabel : p.key)
+                    .map(p => p.key)
             },
             options: {
                 plugins: {

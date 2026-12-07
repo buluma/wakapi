@@ -374,3 +374,16 @@ func TestSummaryParams_IsProjectDetails(t *testing.T) {
 		assert.False(t, sut.IsProjectDetails())
 	})
 }
+
+func TestSummary_MaxKnownByToString(t *testing.T) {
+	sut := &Summary{Languages: []*SummaryItem{
+		{Type: SummaryLanguage, Key: "Unknown", Total: 10 * time.Hour},
+		{Type: SummaryLanguage, Key: "Go", Total: 2 * time.Hour},
+		{Type: SummaryLanguage, Key: "Markdown", Total: time.Hour},
+	}}
+	assert.Equal(t, "Go", sut.MaxKnownByToString(SummaryLanguage), "time without a language is not a top language")
+
+	onlyUnknown := &Summary{Languages: []*SummaryItem{{Type: SummaryLanguage, Key: UnknownSummaryKey, Total: time.Hour}}}
+	assert.Equal(t, "-", onlyUnknown.MaxKnownByToString(SummaryLanguage))
+	assert.Equal(t, "-", (&Summary{}).MaxKnownByToString(SummaryLanguage))
+}
