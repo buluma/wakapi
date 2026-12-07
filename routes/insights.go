@@ -75,7 +75,7 @@ func (h *SummaryHandler) renderInsightsError(w http.ResponseWriter, r *http.Requ
 
 func (h *SummaryHandler) loadInsightsActivity(report *insightsReport, user *models.User, from, to time.Time, r *http.Request) error {
 	// Recompute from retained heartbeats so gaps in the persisted duration cache cannot hide older activity.
-	durations, err := h.durationSrvc.Get(from, to, user, nil, nil, true)
+	durations, err := h.durationSrvc.Get(r.Context(), from, to, user, nil, nil, true)
 	if err != nil {
 		return err
 	}

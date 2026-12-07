@@ -38,7 +38,7 @@ func (srv *AIReportService) Get(ctx context.Context, from, to time.Time, user *m
 
 	// Reuse cached review durations. The duration service generates any
 	// missing tail before applying the category filter.
-	durations, err := srv.durationService.Get(from, to, user,
+	durations, err := srv.durationService.Get(ctx, from, to, user,
 		models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing), nil, false)
 	if err != nil {
 		config.Log().Error("failed to load code review durations", "user", user.ID, "error", err)
