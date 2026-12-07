@@ -3,6 +3,7 @@ package v1
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,7 +41,8 @@ func (h *SummariesHandler) RegisterRoutes(router chi.Router) {
 	})
 }
 
-// TODO: Support parameters: project, branches, timeout, writes_only
+// Supports WakaTime's project, branches and timeout parameters.
+// TODO: Support writes_only. Wakapi has no writes-only preference, and durations don't keep whether their heartbeats were writes.
 // See https://wakatime.com/developers#summaries.
 // Timezone can be specified via an offset suffix (e.g. +02:00) in date strings.
 // Requires https://github.com/muety/wakapi/issues/108.
@@ -60,6 +62,8 @@ func (h *SummariesHandler) RegisterRoutes(router chi.Router) {
 // @Param operating_system query string false "OS to filter by"
 // @Param machine query string false "Machine to filter by"
 // @Param label query string false "Project label to filter by"
+// @Param branches query string false "Comma separated list of branches to filter by"
+// @Param timeout query int false "Keystroke timeout in minutes used to join heartbeats into durations (1-60, defaults to the user's preference)"
 // @Security ApiKeyAuth
 // @Success 200 {object} v1.SummariesViewModel
 // @Router /compat/wakatime/v1/users/{user}/summaries [get]
@@ -140,8 +144,19 @@ func (h *SummariesHandler) loadUserSummaries(r *http.Request, user *models.User)
 	// filtering
 	filters := helpers.ParseSummaryFilters(r)
 
+	var timeout *time.Duration
+	if timeoutParam := params.Get("timeout"); timeoutParam != "" {
+		// wakatime's keystroke timeout is given in minutes
+		minutes, err := strconv.Atoi(timeoutParam)
+		parsed := time.Duration(minutes) * time.Minute
+		if err != nil || parsed < models.MinHeartbeatsTimeout || parsed > models.MaxHeartbeatsTimeout {
+			return nil, errors.New("invalid 'timeout' parameter"), http.StatusBadRequest
+		}
+		timeout = &parsed
+	}
+
 	for i, interval := range intervals {
-		summary, err := h.summarySrvc.Aliased(interval[0], interval[1], user, h.summarySrvc.Retrieve, filters, nil, end.After(time.Now()))
+		summary, err := h.summarySrvc.Aliased(interval[0], interval[1], user, h.summarySrvc.Retrieve, filters, timeout, end.After(time.Now()))
 		if err != nil {
 			return nil, err, http.StatusInternalServerError
 		}

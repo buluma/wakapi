@@ -202,3 +202,12 @@ func (suite *FiltersTestSuite) TestFilters_IsProjectDetails() {
 	filteredOnlyProject := NewFiltersWith(SummaryProject, "wakapi").WithSelectFilteredOnly()
 	assert.False(suite.T(), filteredOnlyProject.IsProjectDetails())
 }
+
+func TestFilters_MatchDuration_BranchAndEntity(t *testing.T) {
+	d := &Duration{Project: "wakapi", Branch: "main", Entity: "file.go"}
+
+	assert.True(t, NewFiltersWith(SummaryBranch, "main").MatchDuration(d))
+	assert.False(t, NewFiltersWith(SummaryBranch, "dev").MatchDuration(d), "branch filters must apply on the live duration path too")
+	assert.True(t, NewFiltersWith(SummaryEntity, "file.go").MatchDuration(d))
+	assert.False(t, NewFiltersWith(SummaryEntity, "other.go").MatchDuration(d), "entity filters must apply on the live duration path too")
+}
