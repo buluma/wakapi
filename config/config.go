@@ -41,6 +41,7 @@ const (
 	KeyLatestTotalTime              = "latest_total_time"
 	KeyLatestTotalUsers             = "latest_total_users"
 	KeyLastImport                   = "last_import"            // import attempt
+	KeyWakatimeImportStart          = "wakatime_import_start"  // lower bound retained until the import succeeds
 	KeyLastImportSuccess            = "last_successful_import" // last actual successful import
 	KeySubscriptionNotificationSent = "sub_reminder"
 	KeyNewsbox                      = "newsbox"

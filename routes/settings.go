@@ -2,6 +2,7 @@ package routes
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/gorilla/schema"
+	"gorm.io/gorm"
 
 	conf "github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/helpers"
@@ -51,6 +53,7 @@ type SettingsHandler struct {
 	httpClient            *http.Client
 	aggregationLocks      map[string]bool
 	aggregationLocksMutex sync.RWMutex
+	wakatimeImports       sync.Map
 }
 
 type action func(w http.ResponseWriter, r *http.Request) actionResult
@@ -709,17 +712,6 @@ func (h *SettingsHandler) actionSetWakatimeApiKey(w http.ResponseWriter, r *http
 	return actionResult{http.StatusOK, "Wakatime API Key updated successfully", "", nil}
 }
 
-func (h *SettingsHandler) wakatimeImportStart(user *models.User) (time.Time, error) {
-	latest, err := h.heartbeatSrvc.GetLatestByOriginAndUser(imports.OriginWakatime, user)
-	if err != nil {
-		return time.Time{}, err
-	}
-	if latest == nil {
-		return conf.BeginningOfWakatime(), nil
-	}
-	return latest.Time.T(), nil
-}
-
 func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Request) actionResult {
 	if h.config.IsDev() {
 		loadTemplates()
@@ -765,57 +757,49 @@ func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Re
 		}
 	}
 
+	if _, running := h.wakatimeImports.LoadOrStore(user.ID, struct{}{}); running {
+		return actionResult{http.StatusConflict, "", "WakaTime import already in progress", nil}
+	}
+
+	if err := h.keyValueSrvc.PutString(&models.KeyStringValue{
+		Key:   kvKeyLastImport,
+		Value: time.Now().Format(time.RFC822),
+	}); err != nil {
+		h.wakatimeImports.Delete(user.ID)
+		conf.Log().Error("failed to record WakaTime import attempt", "userID", user.ID, "error", err)
+		return actionResult{http.StatusInternalServerError, "", conf.ErrInternalServerError, nil}
+	}
+
 	go func(user *models.User, importer *imports.WakatimeImporter, r *http.Request) {
+		defer h.wakatimeImports.Delete(user.ID)
 		start := time.Now()
 
 		countBefore, _ := h.heartbeatSrvc.CountByUser(user)
+		retryKey := fmt.Sprintf("%s_%s", conf.KeyWakatimeImportStart, user.ID)
 
-		from, err := h.wakatimeImportStart(user)
+		from, err := h.beginWakatimeImport(user, retryKey)
 		if err != nil {
-			conf.Log().Error("failed to look up latest WakaTime heartbeat", "userID", user.ID, "error", err)
+			conf.Log().Error("failed to determine WakaTime import start", "userID", user.ID, "error", err)
 			return
 		}
-		var (
-			stream      <-chan *models.Heartbeat
-			importError error
-		)
-
-		stream, importError = importer.Import(user, from, time.Now())
-		if importError != nil {
-			conf.Log().Error("wakatime import for user failed", "userID", user.ID, "error", importError)
+		stream, err := importer.Import(user, from, start)
+		if err != nil {
+			conf.Log().Error("wakatime import for user failed", "userID", user.ID, "error", err)
 			return
 		}
 
-		// import successful
-		h.keyValueSrvc.PutString(&models.KeyStringValue{
-			Key:   kvKeyLastImportSuccess,
-			Value: time.Now().Format(time.RFC822),
-		})
-
-		count := 0
-		batch := make([]*models.Heartbeat, 0, h.config.App.ImportBatchSize)
-
-		insert := func(batch []*models.Heartbeat) {
-			if err := h.heartbeatSrvc.InsertBatch(batch); err != nil {
-				slog.Warn("failed to insert imported heartbeat, already existing?", "error", err)
+		count, importErr := h.persistWakatimeImport(stream, kvKeyLastImportSuccess)
+		if importErr != nil {
+			conf.Log().Error("wakatime import for user failed", "userID", user.ID, "error", importErr)
+			if count == 0 {
+				return
 			}
-		}
-
-		for hb := range stream {
-			count++
-			batch = append(batch, hb)
-
-			if len(batch) == h.config.App.ImportBatchSize {
-				insert(batch)
-				batch = make([]*models.Heartbeat, 0, h.config.App.ImportBatchSize)
-			}
-		}
-		if len(batch) > 0 {
-			insert(batch)
+		} else if err := h.keyValueSrvc.DeleteString(retryKey); err != nil {
+			conf.Log().Error("failed to clear WakaTime retry checkpoint", "userID", user.ID, "error", err)
 		}
 
 		countAfter, _ := h.heartbeatSrvc.CountByUser(user)
-		slog.Info("downloaded heartbeats for user", "count", count, "userID", user.ID, "importedCount", countAfter-countBefore)
+		slog.Info("processed WakaTime import for user", "committedCount", count, "userID", user.ID, "importedCount", countAfter-countBefore)
 
 		if h.tryLockAggregation(user.ID) {
 			func(user *models.User, r *http.Request) {
@@ -835,7 +819,7 @@ func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Re
 			}
 		}
 
-		if user.Email != "" {
+		if importErr == nil && user.Email != "" {
 			if err := h.mailSrvc.SendImportNotification(user, time.Now().Sub(start), int(countAfter-countBefore)); err != nil {
 				conf.Log().Request(r).Error("failed to send import notification mail", "userID", user.ID, "error", err)
 			} else {
@@ -843,11 +827,6 @@ func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Re
 			}
 		}
 	}(user, importer, r)
-
-	h.keyValueSrvc.PutString(&models.KeyStringValue{
-		Key:   kvKeyLastImport,
-		Value: time.Now().Format(time.RFC822),
-	})
 
 	return actionResult{http.StatusAccepted, "Import started. This will take several minutes. Please check back later.", "", nil}
 }
@@ -951,6 +930,73 @@ func (h *SettingsHandler) actionGenerateInvite(w http.ResponseWriter, r *http.Re
 			valueInviteCode: inviteCode,
 		},
 	}
+}
+
+// beginWakatimeImport records the lower bound before any batch can commit.
+func (h *SettingsHandler) beginWakatimeImport(user *models.User, retryKey string) (time.Time, error) {
+	checkpoint, err := h.keyValueSrvc.GetString(retryKey)
+	if err == nil {
+		return time.Parse(time.RFC3339Nano, checkpoint.Value)
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return time.Time{}, err
+	}
+
+	from := conf.BeginningOfWakatime()
+	latest, err := h.heartbeatSrvc.GetLatestByOriginAndUser(imports.OriginWakatime, user)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if latest != nil && !latest.Time.T().IsZero() {
+		from = latest.Time.T()
+	}
+	if err := h.keyValueSrvc.PutString(&models.KeyStringValue{Key: retryKey, Value: from.Format(time.RFC3339Nano)}); err != nil {
+		return time.Time{}, err
+	}
+	return from, nil
+}
+
+func (h *SettingsHandler) persistWakatimeImport(stream *imports.WakatimeImport, successKey string) (int, error) {
+	batchSize := max(1, h.config.App.ImportBatchSize)
+	batch := make([]*models.Heartbeat, 0, batchSize)
+	count := 0
+	var insertErr error
+
+	for hb := range stream.Heartbeats {
+		if insertErr != nil {
+			continue // Drain the stream so fetch workers can exit.
+		}
+		batch = append(batch, hb)
+		if len(batch) == batchSize {
+			insertErr = h.heartbeatSrvc.InsertBatch(batch)
+			if insertErr == nil {
+				count += len(batch)
+			}
+			batch = make([]*models.Heartbeat, 0, batchSize)
+		}
+	}
+
+	if insertErr == nil && len(batch) > 0 {
+		insertErr = h.heartbeatSrvc.InsertBatch(batch)
+		if insertErr == nil {
+			count += len(batch)
+		}
+	}
+	if insertErr != nil {
+		insertErr = fmt.Errorf("persist WakaTime heartbeats: %w", insertErr)
+	}
+	if err := errors.Join(<-stream.Done, insertErr); err != nil {
+		return count, err
+	}
+
+	err := h.keyValueSrvc.PutString(&models.KeyStringValue{
+		Key:   successKey,
+		Value: time.Now().Format(time.RFC822),
+	})
+	if err != nil {
+		return count, fmt.Errorf("record WakaTime import success: %w", err)
+	}
+	return count, nil
 }
 
 func (h *SettingsHandler) validateWakatimeUrl(baseUrl string) bool {

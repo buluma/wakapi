@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"iter"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	conf "github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/models"
 	"github.com/muety/wakapi/utils"
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -34,6 +37,37 @@ func (r *HeartbeatRepository) GetAll() ([]*models.Heartbeat, error) {
 
 func (r *HeartbeatRepository) InsertBatch(heartbeats []*models.Heartbeat) error {
 	return InsertBatchChunked[*models.Heartbeat](heartbeats, &models.Heartbeat{}, r.db, false)
+}
+
+// InsertBatchCounts reports committed inserts per user. A nil map means the
+// dialect cannot distinguish duplicate no-ops from inserts in RowsAffected.
+func (r *HeartbeatRepository) InsertBatchCounts(heartbeats []*models.Heartbeat) (map[string]int64, error) {
+	if dialect, ok := r.db.Dialector.(*mysql.Dialector); ok &&
+		(dialect.DSNConfig == nil || dialect.DSNConfig.ClientFoundRows || dialect.Conn != nil) {
+		return nil, r.InsertBatch(heartbeats)
+	}
+
+	byUser := make(map[string][]*models.Heartbeat)
+	for _, heartbeat := range heartbeats {
+		byUser[heartbeat.UserID] = append(byUser[heartbeat.UserID], heartbeat)
+	}
+	counts := make(map[string]int64, len(byUser))
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		for _, user := range slices.Sorted(maps.Keys(byUser)) {
+			for chunk := range slices.Chunk(byUser[user], chunkSize) {
+				count, err := insertBatch(chunk, &models.Heartbeat{}, tx)
+				if err != nil {
+					return err
+				}
+				counts[user] += count
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
 }
 
 func (r *HeartbeatRepository) GetLatestByUser(user *models.User) (*models.Heartbeat, error) {
