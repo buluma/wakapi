@@ -1,6 +1,7 @@
 package view
 
 import (
+	"strings"
 	"time"
 
 	"github.com/duke-git/lancet/v2/slice"
@@ -44,6 +45,19 @@ type TimelineViewModel struct {
 type TimelineItem struct {
 	Name     string        `json:"name"`
 	Duration time.Duration `json:"duration"`
+}
+
+// NoLanguageLabel is shown instead of the "unknown" language. Time without a language is mostly foreground apps and browsing,
+// which have no file to detect a language from, rather than files whose language could not be detected.
+// The underlying key stays "unknown", which the leaderboard and the WakaTime-compatible API rely on.
+const NoLanguageLabel = "No language (apps & browsing)"
+
+// LanguageLabel returns the display name of a language summary key.
+func LanguageLabel(key string) string {
+	if strings.EqualFold(key, models.UnknownSummaryKey) {
+		return NoLanguageLabel
+	}
+	return key
 }
 
 // HourlyBreakdownMergeGap is the largest gap between two of a project's segments that the hourly breakdown draws as one bar.

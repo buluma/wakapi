@@ -68,3 +68,10 @@ func TestNewHourlyBreakdownItems_SetsEndTime(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, t0.Add(90*time.Second), items[0].ToTime)
 }
+
+func TestLanguageLabel(t *testing.T) {
+	assert.Equal(t, NoLanguageLabel, LanguageLabel(models.UnknownSummaryKey))
+	assert.Equal(t, NoLanguageLabel, LanguageLabel("Unknown"))
+	assert.Equal(t, "Go", LanguageLabel("Go"))
+	assert.Equal(t, "-", LanguageLabel("-"))
+}
