@@ -221,7 +221,9 @@ func (f *Filters) MatchDuration(d *Duration) bool {
 		(f.Editor == nil || f.Editor.MatchAny(d.Editor)) &&
 		(f.Machine == nil || f.Machine.MatchAny(d.Machine)) &&
 		(f.Category == nil || f.Category.MatchAny(d.Category)) &&
-		(f.AIModel == nil || f.AIModel.MatchAny(d.AIModel))
+		(f.AIModel == nil || f.AIModel.MatchAny(d.AIModel)) &&
+		(f.Branch == nil || f.Branch.MatchAny(d.Branch)) &&
+		(f.Entity == nil || f.Entity.MatchAny(d.Entity))
 }
 
 // WithAliases adds OR-conditions for every alias of a Filter key as additional Filter keys

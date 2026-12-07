@@ -3,6 +3,7 @@ package helpers
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/muety/wakapi/config"
@@ -67,6 +68,14 @@ func ParseSummaryFilters(r *http.Request) *models.Filters {
 	}
 	if q := r.URL.Query().Get("branch"); q != "" {
 		filters.With(models.SummaryBranch, q)
+	}
+	if q := r.URL.Query().Get("branches"); q != "" {
+		// WakaTime's branches parameter: comma separated list of branch names
+		for _, branch := range strings.Split(q, ",") {
+			if branch = strings.TrimSpace(branch); branch != "" {
+				filters.With(models.SummaryBranch, branch)
+			}
+		}
 	}
 	if q := r.URL.Query().Get("entity"); q != "" {
 		filters.With(models.SummaryEntity, q)
