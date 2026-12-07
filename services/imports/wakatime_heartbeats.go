@@ -3,7 +3,6 @@ package imports
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -20,7 +19,6 @@ import (
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/models"
 	wakatime "github.com/muety/wakapi/models/compat/wakatime/v1"
-	"go.uber.org/atomic"
 )
 
 const OriginWakatime = "wakatime"
@@ -48,18 +46,15 @@ func NewWakatimeHeartbeatImporter(apiKey string) *WakatimeHeartbeatsImporter {
 	}
 }
 
-func (w *WakatimeHeartbeatsImporter) Import(user *models.User, minFrom time.Time, maxTo time.Time) (<-chan *models.Heartbeat, error) {
-	out := make(chan *models.Heartbeat)
-
-	process := func(user *models.User, minFrom time.Time, maxTo time.Time, out chan *models.Heartbeat) {
+func (w *WakatimeHeartbeatsImporter) Import(user *models.User, minFrom time.Time, maxTo time.Time) (*WakatimeImport, error) {
+	process := func(out chan<- *models.Heartbeat) error {
 		slog.Info("running wakatime import for user", "userID", user.ID)
 
 		baseUrl := user.WakaTimeURL(config.WakatimeApiUrl)
 
 		startDate, endDate, err := w.fetchRange(baseUrl)
 		if err != nil {
-			config.Log().Error("failed to fetch date range while importing wakatime heartbeats", "userID", user.ID, "error", err)
-			return
+			return fmt.Errorf("fetch WakaTime date range: %w", err)
 		}
 
 		if startDate.Before(minFrom) {
@@ -69,13 +64,17 @@ func (w *WakatimeHeartbeatsImporter) Import(user *models.User, minFrom time.Time
 			endDate = maxTo
 		}
 
+		days := generateDays(startDate, endDate)
+		if minFrom.After(maxTo) || len(days) == 0 {
+			return nil
+		}
+
 		userAgents := map[string]*wakatime.UserAgentEntry{}
 		if data, err := fetchUserAgents(baseUrl, w.apiKey); err == nil {
 			userAgents = data
 		} else if strings.Contains(baseUrl, "wakatime.com") {
 			// when importing from wakatime, resolving user agents is mandatorily required
-			config.Log().Error("failed to fetch user agents while importing wakatime heartbeats", "userID", user.ID, "error", err)
-			return
+			return fmt.Errorf("fetch WakaTime user agents: %w", err)
 		}
 
 		machinesNames := map[string]*wakatime.MachineEntry{}
@@ -83,41 +82,37 @@ func (w *WakatimeHeartbeatsImporter) Import(user *models.User, minFrom time.Time
 			machinesNames = data
 		} else if strings.Contains(baseUrl, "wakatime.com") {
 			// when importing from wakatime, resolving machine names is mandatorily required
-			config.Log().Error("failed to fetch machine names while importing wakatime heartbeats", "userID", user.ID, "error", err)
-			return
+			return fmt.Errorf("fetch WakaTime machine names: %w", err)
 		}
 
-		days := generateDays(startDate, endDate)
-
-		c := atomic.NewUint32(uint32(len(days)))
 		wp := pond.NewPool(maxWorkers)
-
-		for _, d := range days {
-
-			wp.Submit(func() {
+		group := wp.NewGroup()
+		for _, day := range days {
+			group.SubmitErr(func() error {
 				defer time.Sleep(throttleDelay)
 
-				d := d.Format(config.SimpleDateFormat)
-				heartbeats, err := w.fetchHeartbeats(d, baseUrl)
+				date := day.Format(config.SimpleDateFormat)
+				heartbeats, err := w.fetchHeartbeats(date, baseUrl)
 				if err != nil {
-					config.Log().Error("failed to fetch heartbeats for day and user", "day", d, "userID", user.ID, "error", err)
+					return fmt.Errorf("fetch WakaTime heartbeats for %s: %w", date, err)
 				}
 
 				for _, h := range heartbeats {
+					if h == nil {
+						return fmt.Errorf("missing WakaTime heartbeat for %s", date)
+					}
 					hb := mapHeartbeat(h, userAgents, machinesNames, user)
 					if hb.Time.T().Before(minFrom) || hb.Time.T().After(maxTo) {
 						continue
 					}
 					out <- hb
 				}
-
-				if c.Dec() == 0 {
-					close(out)
-				}
+				return nil
 			})
 		}
-
+		err = group.Wait()
 		wp.StopAndWait()
+		return err
 	}
 
 	if minDataAge := user.MinDataAge(); minFrom.Before(minDataAge) {
@@ -125,16 +120,10 @@ func (w *WakatimeHeartbeatsImporter) Import(user *models.User, minFrom time.Time
 	}
 
 	slog.Info("scheduling wakatime import for user", "userID", user.ID, "interval", fmt.Sprintf("[%v, %v]", minFrom, maxTo))
-	if err := w.queue.Dispatch(func() {
-		process(user, minFrom, maxTo, out)
-	}); err != nil {
-		config.Log().Error("failed to dispatch wakatime import job for user", "userID", user.ID, "error", err)
-	}
-
-	return out, nil
+	return dispatchWakatimeImport(w.queue, process)
 }
 
-func (w *WakatimeHeartbeatsImporter) ImportAll(user *models.User) (<-chan *models.Heartbeat, error) {
+func (w *WakatimeHeartbeatsImporter) ImportAll(user *models.User) (*WakatimeImport, error) {
 	return w.Import(user, config.BeginningOfWakatime(), time.Now())
 }
 
@@ -155,12 +144,14 @@ func (w *WakatimeHeartbeatsImporter) fetchHeartbeats(day string, baseUrl string)
 	res, err := w.httpClient.Do(w.withHeaders(req))
 	if err != nil {
 		return empty, err
-	} else if res.StatusCode == 402 {
-		return empty, nil // date outside free plan range -> return empty data, but do not throw error
-	} else if res.StatusCode >= 400 {
-		return empty, errors.New(fmt.Sprintf("got status %d from wakatime api", res.StatusCode))
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusPaymentRequired {
+		return empty, nil // date outside free plan range -> return empty data, but do not throw error
+	}
+	if res.StatusCode >= 400 {
+		return empty, fmt.Errorf("got status %d from wakatime api", res.StatusCode)
+	}
 
 	var heartbeatsData wakatime.HeartbeatsViewModel
 	if err := json.NewDecoder(res.Body).Decode(&heartbeatsData); err != nil {
@@ -185,10 +176,19 @@ func (w *WakatimeHeartbeatsImporter) fetchRange(baseUrl string) (time.Time, time
 		return notime, notime, err
 	}
 
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		return notime, notime, fmt.Errorf("got status %d from wakatime api", res.StatusCode)
+	}
+
 	// see https://github.com/muety/wakapi/issues/370
 	allTimeData, err := utils.ParseJsonDropKeys[wakatime.AllTimeViewModel](res.Body, "text")
 	if err != nil {
 		return notime, notime, err
+	}
+
+	if allTimeData.Data == nil || allTimeData.Data.Range == nil {
+		return notime, notime, fmt.Errorf("missing WakaTime date range")
 	}
 
 	startDate, err := time.Parse(config.SimpleDateFormat, allTimeData.Data.Range.StartDate)

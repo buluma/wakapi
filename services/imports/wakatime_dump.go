@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/duke-git/lancet/v2/slice"
 	routeutils "github.com/muety/wakapi/routes/utils"
-	"github.com/muety/wakapi/utils"
 
 	"log/slog"
 
@@ -39,123 +39,146 @@ func NewWakatimeDumpImporter(apiKey string) *WakatimeDumpImporter {
 	}
 }
 
-func (w *WakatimeDumpImporter) Import(user *models.User, minFrom time.Time, maxTo time.Time) (<-chan *models.Heartbeat, error) {
-	out := make(chan *models.Heartbeat)
+func (w *WakatimeDumpImporter) Import(user *models.User, minFrom time.Time, maxTo time.Time) (*WakatimeImport, error) {
 	slog.Info("running wakatime dump import for user", "userID", user.ID)
 
 	url := config.WakatimeApiUrl + config.WakatimeApiDataDumpUrl // this importer only works with wakatime currently, so no point in using user's custom wakatime api url
 	req, _ := http.NewRequest(http.MethodPost, url, bytes.NewBuffer([]byte(`{ "type": "heartbeats", "email_when_finished": false }`)))
-	res, err := utils.RaiseForStatus((&http.Client{Timeout: 10 * time.Second}).Do(w.withHeaders(req)))
-
-	if err != nil && res != nil && res.StatusCode == http.StatusBadRequest {
-		var datadumpError wakatime.DataDumpResultErrorModel
-		if err := json.NewDecoder(res.Body).Decode(&datadumpError); err != nil {
-			return nil, err
-		}
-		// in case of this error message, a dump had already been requested before and can simply be downloaded now
-		// -> just keep going as usual (kick off poll loop), otherwise yield error
-		if datadumpError.Error == "Wait for your current export to expire before creating another." {
-			slog.Info("failed to request new dump, because other non-expired dump already existing, using that one")
-		} else {
-			return nil, err
-		}
-	} else if err != nil {
+	res, err := w.httpClient.Do(w.withHeaders(req))
+	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
 
-	var readyPollTimer *artifex.DispatchTicker
-
-	// callbacks
-	checkDumpAvailable := func(user *models.User) (bool, *wakatime.DataDumpData, error) {
-		req, _ := http.NewRequest(http.MethodGet, url, nil)
-		res, err := utils.RaiseForStatus((&http.Client{Timeout: 10 * time.Second}).Do(w.withHeaders(req)))
-		if err != nil {
-			return false, nil, err
+	if res.StatusCode == http.StatusBadRequest {
+		var datadumpError wakatime.DataDumpResultErrorModel
+		if err := json.NewDecoder(res.Body).Decode(&datadumpError); err != nil {
+			return nil, err
 		}
-
-		var datadumpData wakatime.DataDumpViewModel
-		if err := json.NewDecoder(res.Body).Decode(&datadumpData); err != nil {
-			return false, nil, err
+		// A previously requested dump can still be downloaded.
+		if datadumpError.Error != "Wait for your current export to expire before creating another." {
+			return nil, fmt.Errorf("request WakaTime dump: HTTP %d", res.StatusCode)
 		}
-
-		if dump, ok := slice.FindBy[*wakatime.DataDumpData](datadumpData.Data, func(i int, item *wakatime.DataDumpData) bool {
-			return item.Type == "heartbeats"
-		}); ok {
-			return dump.Status == "Completed", dump, nil
-		}
-		return false, nil, errors.New("no dumps available")
+	} else if res.StatusCode >= 400 {
+		return nil, fmt.Errorf("request WakaTime dump: HTTP %d", res.StatusCode)
 	}
 
-	onDumpFailed := func(err error, user *models.User) {
-		config.Log().Error("fetching data dump for user failed", "userID", user.ID, "error", err)
-		readyPollTimer.Stop()
+	out := make(chan *models.Heartbeat)
+	done := make(chan error, 1)
+	finish := func(err error) {
+		done <- err
 		close(out)
+		close(done)
 	}
 
-	onDumpReady := func(dump *wakatime.DataDumpData, user *models.User, out chan *models.Heartbeat) {
-		config.Log().Info("data dump for user is available for download", "userID", user.ID)
-		readyPollTimer.Stop()
-		defer close(out)
+	deadline := time.Now().Add(30 * time.Minute)
+	var poll func()
+	poll = func() {
+		if time.Now().After(deadline) {
+			finish(errors.New("timed out waiting for WakaTime dump"))
+			return
+		}
 
-		// download
-		req, _ := http.NewRequest(http.MethodGet, dump.DownloadUrl, nil)
-		res, err := utils.RaiseForStatus((&http.Client{Timeout: 5 * time.Minute}).Do(req))
+		dump, err := w.checkDumpAvailable(url)
 		if err != nil {
-			config.Log().Error("failed to download data dump", "url", dump.DownloadUrl, "error", err)
+			finish(err)
 			return
 		}
-		defer res.Body.Close()
-
-		slog.Info("fetched data dump for users in bytes", "userID", user.ID, "contentLength", res.ContentLength)
-
-		// decode
-		var data wakatime.JsonExportViewModel
-		if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-			config.Log().Error("failed to decode data dump for user", "userID", user.ID, "url", dump.DownloadUrl, "error", err)
+		if dump.Status == "Completed" {
+			finish(w.downloadDump(dump.DownloadUrl, user, minFrom, maxTo, out))
 			return
 		}
 
-		// fetch user agents and machine names
-		var userAgents map[string]*wakatime.UserAgentEntry
-		if userAgents, err = fetchUserAgents(config.WakatimeApiUrl, w.apiKey); err != nil {
-			config.Log().Error("failed to fetch user agents while importing wakatime heartbeats", "userID", user.ID, "error", err)
-			return
-		}
-		var machinesNames map[string]*wakatime.MachineEntry
-		if machinesNames, err = fetchMachineNames(config.WakatimeApiUrl, w.apiKey); err != nil {
-			config.Log().Error("failed to fetch machine names while importing wakatime heartbeats", "userID", user.ID, "error", err)
-			return
-		}
-
-		// stream
-		for _, d := range data.Days {
-			for _, h := range d.Heartbeats {
-				hb := mapHeartbeat(h, userAgents, machinesNames, user)
-				if hb.Time.T().Before(minFrom) || hb.Time.T().After(maxTo) {
-					continue
-				}
-				out <- hb
+		// Schedule only after this poll finishes so the queue never holds duplicate polls.
+		time.AfterFunc(10*time.Second, func() {
+			if err := w.queue.Dispatch(poll); err != nil {
+				finish(fmt.Errorf("dispatch WakaTime dump poll: %w", err))
 			}
-		}
+		})
 	}
 
-	// start polling for dump to be ready
-	readyPollTimer, err = w.queue.DispatchEvery(func() {
-		u := *user
-		ok, dump, err := checkDumpAvailable(&u)
-		if err != nil {
-			onDumpFailed(err, &u)
-		} else if ok {
-			slog.Info("waiting for data dump to become downloadable", "userID", u.ID, "dumpID", dump.Id, "percentComplete", dump.PercentComplete)
-			onDumpReady(dump, &u, out)
-		}
-	}, 10*time.Second)
-
-	return out, nil
+	if err := w.queue.Dispatch(poll); err != nil {
+		return nil, fmt.Errorf("dispatch WakaTime dump poll: %w", err)
+	}
+	return &WakatimeImport{Heartbeats: out, Done: done}, nil
 }
 
-func (w *WakatimeDumpImporter) ImportAll(user *models.User) (<-chan *models.Heartbeat, error) {
+func (w *WakatimeDumpImporter) checkDumpAvailable(url string) (*wakatime.DataDumpData, error) {
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
+	res, err := w.httpClient.Do(w.withHeaders(req))
+	if err != nil {
+		return nil, fmt.Errorf("poll WakaTime dump: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		return nil, fmt.Errorf("poll WakaTime dump: HTTP %d", res.StatusCode)
+	}
+
+	var data wakatime.DataDumpViewModel
+	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+		return nil, fmt.Errorf("decode WakaTime dump status: %w", err)
+	}
+	dump, ok := slice.FindBy(data.Data, func(_ int, item *wakatime.DataDumpData) bool {
+		return item != nil && item.Type == "heartbeats"
+	})
+	if !ok {
+		return nil, errors.New("no WakaTime heartbeat dumps available")
+	}
+	if dump.HasFailed || dump.IsStuck || dump.Status == "Failed" {
+		return nil, errors.New("WakaTime heartbeat dump failed")
+	}
+	return dump, nil
+}
+
+func (w *WakatimeDumpImporter) downloadDump(downloadURL string, user *models.User, minFrom, maxTo time.Time, out chan<- *models.Heartbeat) error {
+	client := &http.Client{Timeout: 5 * time.Minute, Transport: w.httpClient.Transport}
+	res, err := client.Get(downloadURL)
+	if err != nil {
+		// The signed download URL can contain credentials.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return fmt.Errorf("download WakaTime dump: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		return fmt.Errorf("download WakaTime dump: HTTP %d", res.StatusCode)
+	}
+
+	var data wakatime.JsonExportViewModel
+	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+		return fmt.Errorf("decode WakaTime dump: %w", err)
+	}
+
+	userAgents, err := fetchUserAgents(config.WakatimeApiUrl, w.apiKey)
+	if err != nil {
+		return fmt.Errorf("fetch WakaTime user agents: %w", err)
+	}
+	machinesNames, err := fetchMachineNames(config.WakatimeApiUrl, w.apiKey)
+	if err != nil {
+		return fmt.Errorf("fetch WakaTime machine names: %w", err)
+	}
+
+	for _, d := range data.Days {
+		if d == nil {
+			return errors.New("missing day in WakaTime dump")
+		}
+		for _, h := range d.Heartbeats {
+			if h == nil {
+				return errors.New("missing heartbeat in WakaTime dump")
+			}
+			hb := mapHeartbeat(h, userAgents, machinesNames, user)
+			if hb.Time.T().Before(minFrom) || hb.Time.T().After(maxTo) {
+				continue
+			}
+			out <- hb
+		}
+	}
+	return nil
+}
+
+func (w *WakatimeDumpImporter) ImportAll(user *models.User) (*WakatimeImport, error) {
 	return w.Import(user, config.BeginningOfWakatime(), time.Now())
 }
 
