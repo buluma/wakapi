@@ -153,7 +153,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_GetAICodingSt
 	repo := NewHeartbeatRepository(db)
 	stats, err := repo.GetAICodingStats(from, to, suite.TestUser, map[string][]string{"project": {"app"}})
 	suite.Require().NoError(err)
-	suite.Equal(models.AICodingStats{AILineChanges: 3, HumanLineChanges: 4, AIInputTokens: 2_100_000_000, AICachedInputTokens: 20, AIOutputTokens: 30}, stats)
+	suite.Equal(models.AICodingStats{AILineChanges: 3, HumanLineChanges: 4, HumanReports: 1, AIInputTokens: 2_100_000_000, AICachedInputTokens: 20, AIOutputTokens: 30}, stats)
 
 	stats, err = repo.GetAICodingStats(from, to, suite.TestUser, nil)
 	suite.Require().NoError(err)
@@ -162,6 +162,30 @@ func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_GetAICodingSt
 	empty, err := repo.GetAICodingStats(from, to, suite.TestUser, map[string][]string{"project": {"missing"}})
 	suite.Require().NoError(err)
 	suite.False(empty.HasData())
+	suite.False(empty.HasHumanLineChanges())
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_GetAICodingStats_NetZeroHumanLineChanges() {
+	db := suite.TestDb
+	from := suite.TestStartTime.Add(time.Hour)
+	to := from.Add(time.Hour)
+
+	for i, lines := range []int{2, -3, 1} {
+		at := from.Add(time.Duration(i) * time.Minute)
+		hb := &models.Heartbeat{
+			UserID: suite.TestUser.ID, Entity: "net-zero-file", Project: "net-zero", Category: "coding",
+			Time: models.CustomTime(at), CreatedAt: models.CustomTime(at), HumanLineChanges: lines,
+		}
+		hb.Hashed()
+		suite.Require().NoError(db.Create(hb).Error)
+	}
+
+	stats, err := NewHeartbeatRepository(db).GetAICodingStats(from, to, suite.TestUser, map[string][]string{"project": {"net-zero"}})
+	suite.Require().NoError(err)
+	suite.Equal(int64(0), stats.HumanLineChanges)
+	suite.Equal(int64(3), stats.HumanReports)
+	suite.True(stats.HasHumanLineChanges())
+	suite.True(stats.HasData())
 }
 
 func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_StreamWithinExcludingHeartbeats() {
