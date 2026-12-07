@@ -52,12 +52,20 @@ script:pre-request {
   const utcOffset = getTimezoneOffset(userZone)
   bru.setVar('utcOffset', utcOffset)
   
+  // The recent heartbeats below sit up to 3 minutes before now and must all fall on today,
+  // so a run that starts right after midnight waits until they do.
+  const minutesIntoDay = moment().utcOffset(utcOffset).diff(moment().utcOffset(utcOffset).startOf('day'), 'minutes', true)
+  if (minutesIntoDay < 4) {
+    await bru.sleep(Math.ceil((4 - minutesIntoDay) * 60 * 1000))
+  }
+  
   const now = moment().utcOffset(utcOffset)
   const startOfDay = now.clone().startOf('day')
   const endOfDay = now.clone().endOf('day')
   const endOfTomorrow = now.clone().add(1, 'd').endOf('day')
   const startOfYesterday = now.clone().add(-1, 'day').startOf('day')
   const endOfYesterday = now.clone().add(-1, 'day').endOf('day')
+  const startOfDayBeforeYesterday = now.clone().add(-2, 'day').startOf('day')
   
   console.log(now.toISOString(true))
   
@@ -91,6 +99,8 @@ script:pre-request {
   bru.setVar('tsStartOfYesterday', startOfYesterday.format('x') / 1000)
   bru.setVar('tsLateNightYesterday', startOfYesterday.clone().add(22, 'h').format('x') / 1000)
   bru.setVar('tsEndOfYesterday', endOfYesterday.format('x') / 1000)
+  bru.setVar('tsStartOfDayBeforeYesterday', startOfDayBeforeYesterday.format('x') / 1000)
+  bru.setVar('tsLateNightDayBeforeYesterday', startOfDayBeforeYesterday.clone().add(22, 'h').format('x') / 1000)
   bru.setVar('tsEndOfTomorrow', endOfTomorrow.format('x') / 1000)
   bru.setVar('tsStartOfDayIso', startOfDay.toISOString())
   bru.setVar('tsEndOfDayIso', endOfDay.toISOString())
@@ -112,4 +122,6 @@ script:pre-request {
   bru.setVar('todayDateIso', startOfDay.toISOString(true))
   bru.setVar('yesterdayDate', startOfYesterday.format('YYYY-MM-DD'))
   bru.setVar('yesterdayDateIso', startOfYesterday.toISOString(true))
+  bru.setVar('dayBeforeYesterdayDate', startOfDayBeforeYesterday.format('YYYY-MM-DD'))
+  bru.setVar('dayBeforeYesterdayDateIso', startOfDayBeforeYesterday.toISOString(true))
 }

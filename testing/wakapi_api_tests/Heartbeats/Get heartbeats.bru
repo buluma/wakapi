@@ -5,13 +5,13 @@ meta {
 }
 
 get {
-  url: {{BASE_URL}}/api/compat/wakatime/v1/users/current/heartbeats?date={{yesterdayDate}}
+  url: {{BASE_URL}}/api/compat/wakatime/v1/users/current/heartbeats?date={{dayBeforeYesterdayDate}}
   body: none
   auth: bearer
 }
 
 params:query {
-  date: {{yesterdayDate}}
+  date: {{dayBeforeYesterdayDate}}
 }
 
 auth:bearer {
@@ -24,7 +24,7 @@ assert {
 
 tests {
   test("Response body is correct", function () {
-      const date = new Date(bru.getVar('yesterdayDateIso'))
+      const date = new Date(bru.getVar('dayBeforeYesterdayDateIso'))
       expect(res.body.timezone).to.eql(bru.getCollectionVar('TZ'));
       expect(new Date(res.body.start)).to.eql(date);
       expect(new Date(res.body.end)).to.eql(new Date(date.getTime() + 3600 * 1000 * 24 - 1000));
