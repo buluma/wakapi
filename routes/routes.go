@@ -11,7 +11,6 @@ import (
 	"github.com/duke-git/lancet/v2/datetime"
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/models"
-	"github.com/muety/wakapi/models/view"
 	"github.com/muety/wakapi/utils"
 	"github.com/muety/wakapi/views"
 )
@@ -45,7 +44,6 @@ func DefaultTemplateFuncs() template.FuncMap {
 		"entityTypes":    models.SummaryTypes,
 		"strslice":       utils.SubSlice[string],
 		"typeName":       typeName,
-		"languageLabel":  view.LanguageLabel,
 		"isDev": func() bool {
 			return config.Get().IsDev()
 		},
