@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"iter"
 	"strings"
 	"time"
@@ -78,12 +79,17 @@ func (r *BaseRepository) VacuumOrOptimize() {
 			return
 		}
 
-		for table := range tables {
+		failed := 0
+		for _, table := range tables {
 			conf.Log().Info("optimizing table", "table", table)
-			if err := r.db.Exec("optimize table ?", table).Error; err != nil {
-				conf.Log().Error("failed to optimize table", "table", table)
-				continue
+			if err := r.optimizeMySQLTable(table); err != nil {
+				conf.Log().Error("failed to optimize table", "table", table, "error", err)
+				failed++
 			}
+		}
+		if failed > 0 {
+			conf.Log().Error("table optimization finished with failures", "failed", failed, "total", len(tables), "time_elapsed", time.Since(t0))
+			return
 		}
 
 		conf.Log().Info("table optimizing done", "time_elapsed", time.Since(t0))
@@ -91,6 +97,35 @@ func (r *BaseRepository) VacuumOrOptimize() {
 	}
 
 	conf.Log().Info("skipping vacuuming or optimization, because running on neither sqlite, nor postgres, nor mysql")
+}
+
+func (r *BaseRepository) optimizeMySQLTable(table string) error {
+	// Quote the whole name as a MySQL identifier, escaping any embedded backticks.
+	identifier := "`" + strings.ReplaceAll(table, "`", "``") + "`"
+	var results []struct {
+		Type string `gorm:"column:Msg_type"`
+		Text string `gorm:"column:Msg_text"`
+	}
+	if err := r.db.Raw("optimize table " + identifier).Scan(&results).Error; err != nil {
+		return err
+	}
+
+	// MySQL and MariaDB can report failures in result rows even when the query succeeds.
+	var ok bool
+	var lastMessage string
+	for _, result := range results {
+		lastMessage = result.Text
+		switch strings.ToLower(result.Type) {
+		case "error":
+			return errors.New(result.Text)
+		case "status":
+			ok = strings.EqualFold(result.Text, "OK") || strings.EqualFold(result.Text, "Table is already up to date")
+		}
+	}
+	if !ok {
+		return fmt.Errorf("optimization returned no successful status (last message: %q)", lastMessage)
+	}
+	return nil
 }
 
 func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) error {
