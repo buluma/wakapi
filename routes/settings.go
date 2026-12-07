@@ -709,6 +709,17 @@ func (h *SettingsHandler) actionSetWakatimeApiKey(w http.ResponseWriter, r *http
 	return actionResult{http.StatusOK, "Wakatime API Key updated successfully", "", nil}
 }
 
+func (h *SettingsHandler) wakatimeImportStart(user *models.User) (time.Time, error) {
+	latest, err := h.heartbeatSrvc.GetLatestByOriginAndUser(imports.OriginWakatime, user)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if latest == nil {
+		return conf.BeginningOfWakatime(), nil
+	}
+	return latest.Time.T(), nil
+}
+
 func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Request) actionResult {
 	if h.config.IsDev() {
 		loadTemplates()
@@ -759,16 +770,17 @@ func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Re
 
 		countBefore, _ := h.heartbeatSrvc.CountByUser(user)
 
+		from, err := h.wakatimeImportStart(user)
+		if err != nil {
+			conf.Log().Error("failed to look up latest WakaTime heartbeat", "userID", user.ID, "error", err)
+			return
+		}
 		var (
 			stream      <-chan *models.Heartbeat
 			importError error
 		)
-		if latest, err := h.heartbeatSrvc.GetLatestByOriginAndUser(imports.OriginWakatime, user); latest == nil || err != nil {
-			stream, importError = importer.ImportAll(user)
-		} else {
-			// if an import has happened before, only import heartbeats newer than the latest of the last import
-			stream, importError = importer.Import(user, latest.Time.T(), time.Now())
-		}
+
+		stream, importError = importer.Import(user, from, time.Now())
 		if importError != nil {
 			conf.Log().Error("wakatime import for user failed", "userID", user.ID, "error", importError)
 			return

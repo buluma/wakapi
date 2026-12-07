@@ -477,3 +477,24 @@ func (suite *HeartbeatRepositoryTestSuite) TestScanRowsWithStopsAtFirstScanError
 	suite.Equal(2, scanned, "reading stops at the first scan error")
 	suite.requireNoOpenRows()
 }
+
+func (suite *HeartbeatRepositoryTestSuite) TestGetLatestByOriginAndUser() {
+	db := suite.TestDb.Begin()
+	suite.Require().NoError(db.Error)
+	defer db.Rollback()
+	repo := NewHeartbeatRepository(db)
+
+	latest, err := repo.GetLatestByOriginAndUser("wakatime", suite.TestUser)
+	suite.Require().NoError(err)
+	suite.Nil(latest)
+
+	for i, origin := range []string{"wakatime", "wakatime", "other"} {
+		at := suite.TestStartTime.Add(time.Duration(i) * time.Hour)
+		hb := &models.Heartbeat{UserID: suite.TestUser.ID, Origin: origin, Entity: "import", Time: models.CustomTime(at), CreatedAt: models.CustomTime(at)}
+		suite.Require().NoError(db.Create(hb.Hashed()).Error)
+	}
+	latest, err = repo.GetLatestByOriginAndUser("wakatime", suite.TestUser)
+	suite.Require().NoError(err)
+	suite.Require().NotNil(latest)
+	suite.True(latest.Time.T().Equal(suite.TestStartTime.Add(time.Hour)))
+}
