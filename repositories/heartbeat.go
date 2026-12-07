@@ -192,6 +192,9 @@ func (r *HeartbeatRepository) durationHeartbeatQuery(from, to time.Time, user *m
 			conditions = append(conditions, "COALESCE(category, '') != ?")
 			args = append(args, exclusion.Category)
 		}
+		if exclusion.HasAISession {
+			conditions = append(conditions, "COALESCE(ai_session, '') = ''")
+		}
 
 		if len(conditions) > 0 {
 			// we use OR instead of AND here, since `NOT (type = 'app' AND category = 'ai coding')` is semantically the same as `type != 'app' OR category != 'ai coding'`

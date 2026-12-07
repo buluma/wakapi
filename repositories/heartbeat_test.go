@@ -44,22 +44,26 @@ func (suite *HeartbeatRepositoryTestSuite) SetupSuite() {
 	suite.TestStartTime = time.Date(2026, 9, 1, 12, 0, 0, 0, time.Local)
 	suite.Require().NoError(db.Create(suite.TestUser).Error)
 
-	// type and category are set via raw column update, because gorm would persist nil values as empty strings instead of NULL
+	// type, category and ai session are set via raw column update, because gorm would persist nil values as empty strings instead of NULL
 	testHeartbeats := []struct {
-		entity   string
-		typ      any
-		category any
+		entity    string
+		typ       any
+		category  any
+		aiSession any
 	}{
-		{"file_coding", models.HeartbeatTypeFile, TestCategoryCoding},
-		{"app_aicoding", models.HeartbeatTypeApp, models.HeartbeatCategoryAiCoding},
-		{"app_coding", models.HeartbeatTypeApp, TestCategoryCoding},
-		{"file_aicoding", models.HeartbeatTypeFile, models.HeartbeatCategoryAiCoding},
-		{"empty_empty", "", ""},
-		{"app_null", models.HeartbeatTypeApp, nil},
-		{"null_aicoding", nil, models.HeartbeatCategoryAiCoding},
-		{"null_null", nil, nil},
-		{"file_null", models.HeartbeatTypeFile, nil},
-		{"null_coding", nil, TestCategoryCoding},
+		{"file_coding", models.HeartbeatTypeFile, TestCategoryCoding, nil},
+		{"app_aicoding", models.HeartbeatTypeApp, models.HeartbeatCategoryAiCoding, "session-1"},
+		{"app_coding", models.HeartbeatTypeApp, TestCategoryCoding, nil},
+		{"file_aicoding", models.HeartbeatTypeFile, models.HeartbeatCategoryAiCoding, "session-1"},
+		{"empty_empty", "", "", nil},
+		{"app_null", models.HeartbeatTypeApp, nil, nil},
+		{"null_aicoding", nil, models.HeartbeatCategoryAiCoding, "session-1"},
+		{"null_null", nil, nil, nil},
+		{"file_null", models.HeartbeatTypeFile, nil, nil},
+		{"null_coding", nil, TestCategoryCoding, nil},
+		// foreground activity that wakatime-cli relabels as ai coding because it happened near agent activity
+		{"app_aicoding_nosession", models.HeartbeatTypeApp, models.HeartbeatCategoryAiCoding, nil},
+		{"app_aicoding_emptysession", models.HeartbeatTypeApp, models.HeartbeatCategoryAiCoding, ""},
 	}
 
 	for i, h := range testHeartbeats {
@@ -71,7 +75,7 @@ func (suite *HeartbeatRepositoryTestSuite) SetupSuite() {
 		}
 		heartbeat.Hashed()
 		suite.Require().NoError(db.Create(heartbeat).Error)
-		suite.Require().NoError(db.Model(heartbeat).UpdateColumns(map[string]any{"type": h.typ, "category": h.category}).Error)
+		suite.Require().NoError(db.Model(heartbeat).UpdateColumns(map[string]any{"type": h.typ, "category": h.category, "ai_session": h.aiSession}).Error)
 	}
 }
 
@@ -168,6 +172,8 @@ func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_StreamWithinE
 	assert.Contains(suite.T(), entities, "app_coding")
 	assert.Contains(suite.T(), entities, "file_aicoding")
 	assert.Contains(suite.T(), entities, "empty_empty")
+	assert.Contains(suite.T(), entities, "app_aicoding_nosession", "only agent heartbeats, which carry an ai session, are thinking time")
+	assert.Contains(suite.T(), entities, "app_aicoding_emptysession")
 }
 
 func (suite *HeartbeatRepositoryTestSuite) TestHeartbeatRepository_StreamWithinExcludingHeartbeats_NullValues() {
