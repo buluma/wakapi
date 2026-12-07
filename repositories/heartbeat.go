@@ -70,6 +70,16 @@ func (r *HeartbeatRepository) InsertBatchCounts(heartbeats []*models.Heartbeat) 
 	return counts, nil
 }
 
+// ResetPostgresSequence advances the destination sequence past the IDs preserved by migration.
+func (r *HeartbeatRepository) ResetPostgresSequence() error {
+	var sequenceValue int64
+	return r.db.Raw(`
+		SELECT setval(pg_get_serial_sequence('heartbeats', 'id')::regclass,
+			GREATEST(MAX(id), 1), COALESCE(MAX(id) >= 1, false))
+		FROM heartbeats
+	`).Row().Scan(&sequenceValue)
+}
+
 func (r *HeartbeatRepository) GetLatestByUser(user *models.User) (*models.Heartbeat, error) {
 	var heartbeat models.Heartbeat
 	q := r.db.
