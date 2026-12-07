@@ -484,9 +484,12 @@ func (suite *HeartbeatRepositoryTestSuite) TestCountFallsBackFromFailedEstimate(
 	cfg := config.Empty()
 	cfg.Db.Dialect = config.SQLDialectMysql
 	repo := &HeartbeatRepository{BaseRepository: NewBaseRepository(suite.TestDb), config: cfg}
+	exact, err := repo.Count(false)
+	suite.Require().NoError(err)
+	suite.Positive(exact)
 	count, err := repo.Count(true)
 	suite.Require().NoError(err)
-	suite.Equal(int64(10), count)
+	suite.Equal(exact, count)
 }
 
 func TestHeartbeatRepositoryCountReturnsQueryError(t *testing.T) {
