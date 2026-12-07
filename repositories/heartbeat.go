@@ -255,6 +255,7 @@ func (r *HeartbeatRepository) GetAICodingStats(from, to time.Time, user *models.
 	err := filteredQuery(q, filterMap).Select(`
 		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
 		COALESCE(SUM(human_line_changes), 0) AS human_line_changes,
+		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports,
 		COALESCE(SUM(ai_input_tokens), 0) AS ai_input_tokens,
 		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
 		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens
