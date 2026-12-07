@@ -36,7 +36,7 @@ func init() {
 			}
 
 			// SELECT * FROM INFORMATION_SCHEMA.table_constraints;
-			constraints := map[string]interface{}{
+			constraints := map[string]any{
 				"fk_summaries_editors":           &models.SummaryItem{},
 				"fk_summaries_languages":         &models.SummaryItem{},
 				"fk_summaries_machines":          &models.SummaryItem{},

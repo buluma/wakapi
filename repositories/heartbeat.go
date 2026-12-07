@@ -373,7 +373,7 @@ func (r *HeartbeatRepository) GetUserProjectStats(user *models.User, from, to ti
 
 	// multi-line string with backticks yields an error with the github.com/glebarez/sqlite driver
 
-	args := []interface{}{
+	args := []any{
 		sql.Named("userid", user.ID),
 		sql.Named("from", models.CustomTime(from)),
 		sql.Named("to", models.CustomTime(to)),

@@ -100,6 +100,6 @@ func (srv *LanguageMappingService) notifyUpdate(mapping *models.LanguageMapping)
 	name := config.EventLanguageMappingsChanged
 	srv.eventBus.Publish(hub.Message{
 		Name:   name,
-		Fields: map[string]interface{}{config.FieldPayload: mapping, config.FieldUserId: mapping.UserID},
+		Fields: map[string]any{config.FieldPayload: mapping, config.FieldUserId: mapping.UserID},
 	})
 }

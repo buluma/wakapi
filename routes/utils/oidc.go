@@ -51,7 +51,7 @@ func DecodeOidcIdToken(token string, provider *conf.OidcProvider, ctx context.Co
 	}
 	payload.ProviderName = provider.Name
 
-	var allClaims map[string]interface{}
+	var allClaims map[string]any
 	if err := idToken.Claims(&allClaims); err == nil {
 		payload.AllClaims = allClaims
 	}

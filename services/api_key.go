@@ -96,7 +96,7 @@ func (srv *ApiKeyService) notifyUpdate(apiKey *models.ApiKey, isDelete bool) {
 	}
 	srv.eventBus.Publish(hub.Message{
 		Name:   name,
-		Fields: map[string]interface{}{config.FieldPayload: apiKey, config.FieldUserId: apiKey.UserID},
+		Fields: map[string]any{config.FieldPayload: apiKey, config.FieldUserId: apiKey.UserID},
 	})
 }
 

@@ -193,7 +193,7 @@ func TestHeartbeat_Hashed(t *testing.T) {
 func TestHeartbeat_Hashed_NoCollision(t *testing.T) {
 	hashes := map[string]bool{}
 
-	for i := 0; i < 2500; i++ {
+	for i := range 2500 {
 		sut := &Heartbeat{
 			UserID:   "gopher",
 			Entity:   "~/dev/wakapi",

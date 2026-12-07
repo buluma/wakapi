@@ -178,10 +178,10 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 // construct wakatime response format https://wakatime.com/developers#heartbeats (well, not quite...)
 func makeBulkResponse(results []*v1.HeartbeatCreationResult) *v1.HeartbeatResponseViewModel {
 	vm := &v1.HeartbeatResponseViewModel{
-		Responses: make([][]interface{}, len(results)),
+		Responses: make([][]any, len(results)),
 	}
 	for i, r := range results {
-		vm.Responses[i] = []interface{}{r.Data, r.Status}
+		vm.Responses[i] = []any{r.Data, r.Status}
 	}
 	return vm
 }

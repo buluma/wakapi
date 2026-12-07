@@ -104,6 +104,6 @@ func (srv *ProjectLabelService) notifyUpdate(label *models.ProjectLabel, isDelet
 	}
 	srv.eventBus.Publish(hub.Message{
 		Name:   name,
-		Fields: map[string]interface{}{config.FieldPayload: label, config.FieldUserId: label.UserID},
+		Fields: map[string]any{config.FieldPayload: label, config.FieldUserId: label.UserID},
 	})
 }

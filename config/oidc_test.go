@@ -17,7 +17,7 @@ func TestIdTokenPayload_Username(t *testing.T) {
 			name: "custom claim takes priority",
 			token: IdTokenPayload{
 				UsernameClaim:     "custom_claim",
-				AllClaims:         map[string]interface{}{"custom_claim": "custom_user"},
+				AllClaims:         map[string]any{"custom_claim": "custom_user"},
 				PreferredUsername: "preferred_user",
 				Nickname:          "nickname_user",
 				Subject:           "subject_user",
@@ -64,7 +64,7 @@ func TestIdTokenPayload_Username(t *testing.T) {
 			name: "custom claim not found falls back to preferred_username",
 			token: IdTokenPayload{
 				UsernameClaim:     "missing_claim",
-				AllClaims:         map[string]interface{}{"other_claim": "other_value"},
+				AllClaims:         map[string]any{"other_claim": "other_value"},
 				PreferredUsername: "preferred_user",
 			},
 			expected: "preferred_user",

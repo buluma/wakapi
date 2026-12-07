@@ -63,7 +63,7 @@ func TestLoggingMiddleware_LoggableURI(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotURI string
 
-			h := NewLoggingMiddleware(func(_ string, args ...interface{}) {
+			h := NewLoggingMiddleware(func(_ string, args ...any) {
 				for i := 0; i < len(args)-1; i += 2 {
 					if args[i] == "uri" {
 						gotURI = args[i+1].(string)
@@ -84,7 +84,7 @@ func TestLoggingMiddleware_LoggableURI(t *testing.T) {
 func TestLoggingMiddleware_SkipsExcludedPrefixes(t *testing.T) {
 	var called bool
 
-	h := NewLoggingMiddleware(func(_ string, _ ...interface{}) {
+	h := NewLoggingMiddleware(func(_ string, _ ...any) {
 		called = true
 	}, []string{"/assets"}, true)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

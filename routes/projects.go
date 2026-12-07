@@ -62,13 +62,11 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 	q := r.URL.Query()
 	now := time.Now().In(user.TZ())
 	vm := &view.ProjectsViewModel{
-		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-			SharedViewModel: view.NewSharedViewModel(h.config, nil),
-			User:            user,
-		},
-		PageParams: utils.ParsePageParamsWithDefault(r, 1, 24),
-		Query:      strings.TrimSpace(q.Get("q")),
-		DateQuery:  make(url.Values),
+		SharedViewModel: view.NewSharedViewModel(h.config, nil),
+		User:            user,
+		PageParams:      utils.ParsePageParamsWithDefault(r, 1, 24),
+		Query:           strings.TrimSpace(q.Get("q")),
+		DateQuery:       make(url.Values),
 	}
 	retained, err := h.heartbeatService.GetRangeByUser(user)
 	if err != nil {

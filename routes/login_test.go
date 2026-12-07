@@ -594,13 +594,11 @@ func (suite *LoginHandlerTestSuite) TestGetOidcLoginCallback_Success_CreateUser_
 	config.WithOidcProvider(suite.Cfg, "custom-claim-provider", suite.OidcMock.ClientID, suite.OidcMock.ClientSecret, suite.OidcMock.Addr()+"/oidc", customClaimName)
 
 	customUser := &WakapiMockOIDCUser{
-		MockUser: mockoidc.MockUser{
-			Subject:           "custom-sub-123",
-			Email:             "custom@example.org",
-			PreferredUsername: "preferred_user",
-		},
-		CustomClaimName:  customClaimName,
-		CustomClaimValue: customUsername,
+		Subject:           "custom-sub-123",
+		Email:             "custom@example.org",
+		PreferredUsername: "preferred_user",
+		CustomClaimName:   customClaimName,
+		CustomClaimValue:  customUsername,
 	}
 
 	url := suite.authorizeUser(customUser, "custom-claim-provider")

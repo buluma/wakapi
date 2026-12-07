@@ -133,10 +133,10 @@ func (r *UserRepository) Update(user *models.User) (*models.User, error) {
 	// proper way would be to use *string or sql.NullString member type, we're doing it the hacky way though
 	// see https://stackoverflow.com/a/54699204/3112139
 
-	updateMap := map[string]interface{}{
+	updateMap := map[string]any{
 		"api_key":                  user.ApiKey,
 		"password":                 user.Password,
-		"email":                    condition.Ternary[bool, interface{}](user.Email == "", nil, user.Email),
+		"email":                    condition.Ternary[bool, any](user.Email == "", nil, user.Email),
 		"last_logged_in_at":        user.LastLoggedInAt,
 		"share_data_max_days":      user.ShareDataMaxDays,
 		"share_editors":            user.ShareEditors,
@@ -163,7 +163,7 @@ func (r *UserRepository) Update(user *models.User) (*models.User, error) {
 		"heartbeats_timeout_sec":   user.HeartbeatsTimeoutSec,
 		"readme_stats_base_url":    user.ReadmeStatsBaseUrl,
 		"auth_type":                user.AuthType,
-		"sub":                      condition.Ternary[bool, interface{}](user.Sub == "", nil, user.Sub),
+		"sub":                      condition.Ternary[bool, any](user.Sub == "", nil, user.Sub),
 		"webauthn_id":              user.WebauthnID,
 	}
 
@@ -175,7 +175,7 @@ func (r *UserRepository) Update(user *models.User) (*models.User, error) {
 	return user, nil
 }
 
-func (r *UserRepository) UpdateField(user *models.User, key string, value interface{}) (*models.User, error) {
+func (r *UserRepository) UpdateField(user *models.User, key string, value any) (*models.User, error) {
 	// for string columns with a unique index we must ensure null is used instead of empty string
 	// proper way would be to use *string or sql.NullString member type, we're doing it the hacky way though
 	// see https://stackoverflow.com/a/54699204/3112139

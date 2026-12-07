@@ -137,7 +137,7 @@ func (h *SubscriptionHandler) PostCheckout(w http.ResponseWriter, r *http.Reques
 	}
 
 	checkoutParams := &stripe.CheckoutSessionParams{
-		Mode: stripe.String(string(stripe.CheckoutSessionModeSubscription)),
+		Mode: new(string(stripe.CheckoutSessionModeSubscription)),
 		LineItems: []*stripe.CheckoutSessionLineItemParams{
 			{
 				Price:    &h.config.Subscriptions.StandardPriceId,
@@ -145,9 +145,9 @@ func (h *SubscriptionHandler) PostCheckout(w http.ResponseWriter, r *http.Reques
 			},
 		},
 		ClientReferenceID:   &user.ID,
-		AllowPromotionCodes: stripe.Bool(true),
-		SuccessURL:          stripe.String(fmt.Sprintf("%s%s/subscription/success", h.config.Server.PublicUrl, h.config.Server.BasePath)),
-		CancelURL:           stripe.String(fmt.Sprintf("%s%s/subscription/cancel", h.config.Server.PublicUrl, h.config.Server.BasePath)),
+		AllowPromotionCodes: new(true),
+		SuccessURL:          new(fmt.Sprintf("%s%s/subscription/success", h.config.Server.PublicUrl, h.config.Server.BasePath)),
+		CancelURL:           new(fmt.Sprintf("%s%s/subscription/cancel", h.config.Server.PublicUrl, h.config.Server.BasePath)),
 	}
 
 	if user.StripeCustomerId != "" {
@@ -360,9 +360,7 @@ func (h *SubscriptionHandler) cancelUserSubscription(user *models.User) error {
 
 func (h *SubscriptionHandler) findStripeCustomerByEmail(email string) (*stripe.Customer, error) {
 	params := &stripe.CustomerSearchParams{
-		SearchParams: stripe.SearchParams{
-			Query: fmt.Sprintf(`email:"%s"`, email),
-		},
+		Query: fmt.Sprintf(`email:"%s"`, email),
 	}
 
 	results := stripeCustomer.Search(params)

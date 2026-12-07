@@ -159,7 +159,7 @@ func (suite *ProjectServiceTestSuite) TestProjectService_EventHeartbeatCreate_In
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldPayload: heartbeat,
 		},
 	})
@@ -182,7 +182,7 @@ func (suite *ProjectServiceTestSuite) TestProjectService_EventAliasChanged_Inval
 
 	eventBus.Publish(hub.Message{
 		Name: config.EventAliasCreate,
-		Fields: map[string]interface{}{
+		Fields: map[string]any{
 			config.FieldUserId: suite.TestUser.ID,
 		},
 	})

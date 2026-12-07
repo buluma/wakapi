@@ -106,7 +106,7 @@ func (m *UserRepositoryMock) Update(user *models.User) (*models.User, error) {
 	return args.Get(0).(*models.User), args.Error(1)
 }
 
-func (m *UserRepositoryMock) UpdateField(user *models.User, key string, value interface{}) (*models.User, error) {
+func (m *UserRepositoryMock) UpdateField(user *models.User, key string, value any) (*models.User, error) {
 	args := m.Called(user, key, value)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)

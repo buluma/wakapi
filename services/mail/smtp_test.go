@@ -62,7 +62,7 @@ func TestSmtpTestSuite(t *testing.T) {
 	conn.Close()
 
 	smtp4dev := newSmtp4DevClient()
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		if smtp4dev.Check() == nil {
 			break
 		}
@@ -186,8 +186,8 @@ func (c *Smtp4DevClient) Setup() error {
 	return nil
 }
 
-func (c *Smtp4DevClient) GetConfig() (map[string]interface{}, error) {
-	var data map[string]interface{}
+func (c *Smtp4DevClient) GetConfig() (map[string]any, error) {
+	var data map[string]any
 
 	res, err := http.Get(fmt.Sprintf("%s/Server", c.ApiBaseUrl))
 	if err != nil {
@@ -205,7 +205,7 @@ func (c *Smtp4DevClient) GetConfig() (map[string]interface{}, error) {
 }
 
 func (c *Smtp4DevClient) CountMessages() (int, error) {
-	var data map[string]interface{}
+	var data map[string]any
 
 	res, err := http.Get(fmt.Sprintf("%s/Messages", c.ApiBaseUrl))
 	if err != nil {
@@ -219,7 +219,7 @@ func (c *Smtp4DevClient) CountMessages() (int, error) {
 		return 0, err
 	}
 
-	return len(data["results"].([]interface{})), nil
+	return len(data["results"].([]any)), nil
 }
 
 func (c *Smtp4DevClient) SetNoTls() error {
@@ -245,7 +245,7 @@ func (c *Smtp4DevClient) SetStartTls() error {
 
 func (c *Smtp4DevClient) CreateTestUsers() error {
 	slog.Info("[smtp4Dev] creating test users")
-	err := c.SetConfigValue("users", []map[string]interface{}{
+	err := c.SetConfigValue("users", []map[string]any{
 		{
 			"username":       TestSmtpUser,
 			"password":       TestSmtpPass,
@@ -270,7 +270,7 @@ func (c *Smtp4DevClient) ClearInboxes() error {
 	return nil
 }
 
-func (c *Smtp4DevClient) SetConfigValue(key string, val interface{}) error {
+func (c *Smtp4DevClient) SetConfigValue(key string, val any) error {
 	settings, err := c.GetConfig()
 	if err != nil {
 		return err

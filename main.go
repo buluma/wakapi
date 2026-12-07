@@ -476,5 +476,5 @@ func listen(handler http.Handler) {
 		}
 	}
 
-	<-make(chan interface{}, 1)
+	<-make(chan any, 1)
 }

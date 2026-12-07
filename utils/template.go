@@ -10,7 +10,7 @@ import (
 
 type TemplateMap map[string]*template.Template
 
-func Json(data interface{}) template.JS {
+func Json(data any) template.JS {
 	d, err := json.Marshal(data)
 	if err != nil {
 		return ""

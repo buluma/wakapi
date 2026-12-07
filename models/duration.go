@@ -40,7 +40,7 @@ func (d *Duration) TimeEnd() time.Time {
 	return d.Time.T().Add(d.Duration)
 }
 
-func (d *Duration) HashInclude(field string, v interface{}) (bool, error) {
+func (d *Duration) HashInclude(field string, v any) (bool, error) {
 	if field == "Entity" {
 		return !d.excludeEntity, nil
 	}

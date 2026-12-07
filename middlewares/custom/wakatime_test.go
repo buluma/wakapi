@@ -150,7 +150,7 @@ func (suite *WakatimeRelayMiddlewareTestSuite) TestServeHTTP_Success() {
 	hb.UserID = user.ID
 	hb.User = user
 
-	body, _ := json.Marshal(map[string]interface{}{
+	body, _ := json.Marshal(map[string]any{
 		"entity": hb.Entity,
 		"type":   hb.Type,
 		"time":   float64(hb.Time.T().UnixNano()) / 1e9,
@@ -198,18 +198,18 @@ func (suite *WakatimeRelayMiddlewareTestSuite) TestFilterByCache_Bulk() {
 	}
 
 	now := time.Now()
-	hb1 := map[string]interface{}{
+	hb1 := map[string]any{
 		"entity": "/tmp/1.go",
 		"type":   "file",
 		"time":   float64(now.UnixNano()) / 1e9,
 	}
-	hb2 := map[string]interface{}{
+	hb2 := map[string]any{
 		"entity": "/tmp/2.go",
 		"type":   "file",
 		"time":   float64(now.Add(time.Second).UnixNano()) / 1e9,
 	}
 
-	body, _ := json.Marshal([]interface{}{hb1, hb2})
+	body, _ := json.Marshal([]any{hb1, hb2})
 	req, _ := http.NewRequest(http.MethodPost, "/api/heartbeats", bytes.NewBuffer(body))
 	req = suite.withUser(req, user)
 
@@ -217,12 +217,12 @@ func (suite *WakatimeRelayMiddlewareTestSuite) TestFilterByCache_Bulk() {
 	suite.NoError(err)
 
 	// Now hb1 and hb2 are in cache. Try again with hb2 and hb3
-	hb3 := map[string]interface{}{
+	hb3 := map[string]any{
 		"entity": "/tmp/3.go",
 		"type":   "file",
 		"time":   float64(now.Add(2*time.Second).UnixNano()) / 1e9,
 	}
-	body2, _ := json.Marshal([]interface{}{hb2, hb3})
+	body2, _ := json.Marshal([]any{hb2, hb3})
 	req2, _ := http.NewRequest(http.MethodPost, "/api/heartbeats", bytes.NewBuffer(body2))
 	req2 = suite.withUser(req2, user)
 
@@ -230,13 +230,13 @@ func (suite *WakatimeRelayMiddlewareTestSuite) TestFilterByCache_Bulk() {
 	suite.NoError(err)
 
 	// upstream gets only hb3, hb2 is old news
-	var filtered []interface{}
+	var filtered []any
 	json.NewDecoder(bytes.NewReader(relayBody)).Decode(&filtered)
 	suite.Len(filtered, 1)
-	suite.Equal("/tmp/3.go", filtered[0].(map[string]interface{})["entity"])
+	suite.Equal("/tmp/3.go", filtered[0].(map[string]any)["entity"])
 
 	// but r.Body still carries both, otherwise the local store eats one
-	var passedThrough []interface{}
+	var passedThrough []any
 	json.NewDecoder(req2.Body).Decode(&passedThrough)
 	suite.Len(passedThrough, 2)
 }
@@ -322,9 +322,9 @@ func (suite *WakatimeRelayMiddlewareTestSuite) TestSend_SuccessResetsAuthFailure
 	sub := suite.sut.eventBus.Subscribe(100, config.EventWakatimeFailure)
 	suite.sut.httpClient.Transport = http.DefaultTransport
 
-	var requests int32
+	var requests atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if atomic.AddInt32(&requests, 1) == 5 {
+		if requests.Add(1) == 5 {
 			w.WriteHeader(http.StatusCreated)
 			return
 		}

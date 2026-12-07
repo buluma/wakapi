@@ -79,7 +79,7 @@ func (j *CustomTime) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (j *CustomTime) Scan(value interface{}) error {
+func (j *CustomTime) Scan(value any) error {
 	var (
 		t   time.Time
 		err error

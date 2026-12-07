@@ -26,11 +26,9 @@ func (h *SummaryHandler) GetInsights(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	now := time.Now().In(user.TZ())
 	vm := insightsViewModel{
-		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-			SharedViewModel: view.NewSharedViewModel(h.config, nil),
-			User:            user,
-		},
-		Zone: now.Location().String() + " · " + now.Format("MST (UTC-07:00)"),
+		SharedViewModel: view.NewSharedViewModel(h.config, nil),
+		User:            user,
+		Zone:            now.Location().String() + " · " + now.Format("MST (UTC-07:00)"),
 	}
 
 	retained, err := h.heartbeatsSrvc.GetRangeByUser(user)

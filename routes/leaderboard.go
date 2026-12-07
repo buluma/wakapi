@@ -78,9 +78,7 @@ func (h *LeaderboardHandler) buildViewModel(r *http.Request, w http.ResponseWrit
 		if err != nil {
 			conf.Log().Request(r).Error("error while fetching general leaderboard items", "error", err)
 			return &view.LeaderboardViewModel{
-				SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-					SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-				},
+				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
 			}
 		}
 
@@ -99,9 +97,7 @@ func (h *LeaderboardHandler) buildViewModel(r *http.Request, w http.ResponseWrit
 			if err != nil {
 				conf.Log().Request(r).Error("error while fetching general leaderboard items", "error", err)
 				return &view.LeaderboardViewModel{
-					SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-						SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
-					},
+					SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: criticalError}),
 				}
 			}
 
@@ -135,9 +131,7 @@ func (h *LeaderboardHandler) buildViewModel(r *http.Request, w http.ResponseWrit
 			}
 		} else {
 			return &view.LeaderboardViewModel{
-				SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-					SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: fmt.Sprintf("unsupported aggregation '%s'", byParam)}),
-				},
+				SharedViewModel: view.NewSharedViewModel(h.config, &view.Messages{Error: fmt.Sprintf("unsupported aggregation '%s'", byParam)}),
 			}
 		}
 	}
@@ -145,17 +139,15 @@ func (h *LeaderboardHandler) buildViewModel(r *http.Request, w http.ResponseWrit
 	leaderboard.FilterEmpty()
 
 	vm := &view.LeaderboardViewModel{
-		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
-			SharedViewModel: view.NewSharedViewModel(h.config, nil),
-			User:            user,
-		},
-		By:            byParam,
-		Key:           keyParam,
-		Items:         leaderboard,
-		UserLanguages: userLanguages,
-		TopKeys:       topKeys,
-		IntervalLabel: h.leaderboardService.GetDefaultScope().GetHumanReadable(),
-		PageParams:    pageParams,
+		SharedViewModel: view.NewSharedViewModel(h.config, nil),
+		User:            user,
+		By:              byParam,
+		Key:             keyParam,
+		Items:           leaderboard,
+		UserLanguages:   userLanguages,
+		TopKeys:         topKeys,
+		IntervalLabel:   h.leaderboardService.GetDefaultScope().GetHumanReadable(),
+		PageParams:      pageParams,
 	}
 	return routeutils.WithSessionMessages(vm, r, w)
 }

@@ -43,7 +43,7 @@ func TestHeartbeatServiceTestSuite(t *testing.T) {
 func (suite *HeartbeatServiceTestSuite) publishHeartbeat(heartbeat *models.Heartbeat) {
 	suite.eventBus.Publish(hub.Message{
 		Name:   config.EventHeartbeatCreate,
-		Fields: map[string]interface{}{config.FieldPayload: heartbeat},
+		Fields: map[string]any{config.FieldPayload: heartbeat},
 	})
 }
 

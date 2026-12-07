@@ -26,7 +26,6 @@ func init() {
 
 			// this is the most inefficient way to perform the update, but i couldn't find a way to do this is a single query
 			for _, h := range heartbeats {
-				h := h
 				wp.Submit(func() {
 					var latest models.Heartbeat
 					if err := db.

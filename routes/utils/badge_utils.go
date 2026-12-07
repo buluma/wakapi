@@ -40,8 +40,8 @@ func GetBadgeParams(reqPath string, authorizedUser, requestedUser *models.User) 
 
 	_, rangeFrom, rangeTo := helpers.ResolveIntervalTZ(intervalKey, requestedUser.TZ(), requestedUser.StartOfWeekDay())
 	interval := &models.KeyedInterval{
-		Interval: models.Interval{Start: rangeFrom, End: rangeTo},
-		Key:      intervalKey,
+		Start: rangeFrom, End: rangeTo,
+		Key: intervalKey,
 	}
 
 	minStart := rangeTo.AddDate(0, 0, -requestedUser.ShareDataMaxDays)
