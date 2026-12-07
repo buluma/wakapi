@@ -100,7 +100,8 @@ func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) 
 	if txPerBatch {
 		for _, chunk := range chunks {
 			if err := db.Transaction(func(tx *gorm.DB) error {
-				return insertBatch[T](chunk, model, tx)
+				_, err := insertBatch[T](chunk, model, tx)
+				return err
 			}); err != nil {
 				return err
 			}
@@ -110,7 +111,7 @@ func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) 
 
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, chunk := range chunks {
-			if err := insertBatch[T](chunk, model, tx); err != nil {
+			if _, err := insertBatch[T](chunk, model, tx); err != nil {
 				return err
 			}
 		}
@@ -118,16 +119,9 @@ func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) 
 	})
 }
 
-func insertBatch[T any](data []T, model T, db *gorm.DB) error {
-	if err := db.
-		Clauses(clause.OnConflict{
-			DoNothing: true,
-		}).
-		Model(model).
-		Create(&data).Error; err != nil {
-		return err
-	}
-	return nil
+func insertBatch[T any](data []T, model T, db *gorm.DB) (int64, error) {
+	result := db.Clauses(clause.OnConflict{DoNothing: true}).Model(model).Create(&data)
+	return result.RowsAffected, result.Error
 }
 
 // scanRowsSeq runs query when iterated and yields one row at a time. Unlike streamRows,
