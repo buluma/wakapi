@@ -30,12 +30,16 @@ const (
 type HeartbeatExclusionFilter struct {
 	Type     string
 	Category string
+	// HasAISession restricts the filter to heartbeats that belong to an AI agent session
+	HasAISession bool
 }
 
 // ExcludeFromDurations holds heartbeats which shall be excluded when aggregating durations, and thus won't contribute to any kind of statistics.
 // E.g. exclude heartbeats sent by AI coding agents to capture "thinking time", i.e. AI session activity without a file entity associated (see https://github.com/muety/wakapi/issues/964).
+// Only agent heartbeats carry an AI session. wakatime-cli also relabels a person's own heartbeats near agent activity as ai coding
+// (e.g. the macOS app's foreground app heartbeats), and those are time spent in front of the app, so they are kept.
 var ExcludeFromDurations = []HeartbeatExclusionFilter{
-	{Type: HeartbeatTypeApp, Category: HeartbeatCategoryAiCoding},
+	{Type: HeartbeatTypeApp, Category: HeartbeatCategoryAiCoding, HasAISession: true},
 }
 
 type Heartbeat struct {
