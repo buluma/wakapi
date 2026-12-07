@@ -36,15 +36,19 @@ func ResolveIntervalRawTZ(interval string, tz *time.Location, startOfWeek time.W
 }
 
 func ResolveIntervalTZ(interval *models.IntervalKey, tz *time.Location, startOfWeek time.Weekday) (err error, from, to time.Time) {
-	now := time.Now().In(tz)
+	return resolveIntervalAt(interval, time.Now().In(tz), startOfWeek)
+}
+
+func resolveIntervalAt(interval *models.IntervalKey, now time.Time, startOfWeek time.Weekday) (err error, from, to time.Time) {
+	tz := now.Location()
 	to = now
 
 	switch interval {
 	case models.IntervalToday:
 		from = utils.BeginOfToday(tz)
 	case models.IntervalYesterday:
-		from = utils.BeginOfToday(tz).Add(-24 * time.Hour)
-		to = utils.BeginOfToday(tz)
+		to = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, tz)
+		from = to.AddDate(0, 0, -1)
 	case models.IntervalPastDay:
 		from = now.Add(-24 * time.Hour)
 	case models.IntervalThisWeek:
