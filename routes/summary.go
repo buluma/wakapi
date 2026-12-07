@@ -128,18 +128,21 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 
 	// hourly breakdown data
 	var hourlyBreakdown view.HourlyBreakdownsViewModel
+	var hourlyBreakdownTooMany bool
 	hourlyBreakdownFrom := summaryParams.From
 	if summaryParams.RangeDays() > 1 { // get at most 24 hours of hourly breakdown
 		hourlyBreakdownFrom = summaryParams.To.Add(-24 * time.Hour)
 	}
 	if durations, err := h.durationSrvc.Get(hourlyBreakdownFrom, summaryParams.To, summaryParams.User, summaryParams.Filters, nil, false); err == nil {
+		hourlyBreakdown = view.NewHourlyBreakdownViewModel(view.NewHourlyBreakdownItems(durations, func(t uint8, k string) string {
+			s, _ := h.aliasSrvc.GetAliasOrDefault(user.ID, t, k)
+			return s
+		}))
 		// for excessively many small segments, plotting is too performance-heavy and will freeze the browser (see https://github.com/muety/wakapi/issues/871)
 		// and the chart would be unreadable anyway, so we simply disable it
-		if len(durations) <= 200 {
-			hourlyBreakdown = view.NewHourlyBreakdownViewModel(view.NewHourlyBreakdownItems(durations, func(t uint8, k string) string {
-				s, _ := h.aliasSrvc.GetAliasOrDefault(user.ID, t, k)
-				return s
-			}))
+		if hourlyBreakdown.NumItems() > 200 {
+			hourlyBreakdown = nil
+			hourlyBreakdownTooMany = true
 		}
 	} else {
 		conf.Log().Request(r).Error("failed to load hourly breakdown stats", "error", err)
@@ -160,19 +163,20 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 			SharedViewModel: view.NewSharedViewModel(h.config, nil),
 			User:            user,
 		},
-		AvailableFilters:    availableFilters,
-		AICodingStats:       aiCodingStats,
-		Summary:             summary,
-		SummaryParams:       summaryParams,
-		EditorColors:        su.FilterColors(h.config.App.GetEditorColors(), summary.Editors),
-		LanguageColors:      su.FilterColors(h.config.App.GetLanguageColors(), summary.Languages),
-		OSColors:            su.FilterColors(h.config.App.GetOSColors(), summary.OperatingSystems),
-		RawQuery:            rawQuery,
-		UserFirstData:       firstData,
-		DataRetentionMonths: h.config.App.DataRetentionMonths,
-		Timeline:            timeline,
-		HourlyBreakdown:     hourlyBreakdown,
-		HourlyBreakdownFrom: hourlyBreakdownFrom,
+		AvailableFilters:       availableFilters,
+		AICodingStats:          aiCodingStats,
+		Summary:                summary,
+		SummaryParams:          summaryParams,
+		EditorColors:           su.FilterColors(h.config.App.GetEditorColors(), summary.Editors),
+		LanguageColors:         su.FilterColors(h.config.App.GetLanguageColors(), summary.Languages),
+		OSColors:               su.FilterColors(h.config.App.GetOSColors(), summary.OperatingSystems),
+		RawQuery:               rawQuery,
+		UserFirstData:          firstData,
+		DataRetentionMonths:    h.config.App.DataRetentionMonths,
+		Timeline:               timeline,
+		HourlyBreakdown:        hourlyBreakdown,
+		HourlyBreakdownFrom:    hourlyBreakdownFrom,
+		HourlyBreakdownTooMany: hourlyBreakdownTooMany,
 	}
 
 	templates[conf.SummaryTemplate].Execute(w, vm)
