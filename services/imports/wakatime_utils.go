@@ -23,27 +23,35 @@ func fetchMachineNames(baseUrl, apiKey string) (map[string]*wakatime.MachineEntr
 	for page := 1; ; page++ {
 		url := fmt.Sprintf("%s%s?page=%d", baseUrl, config.WakatimeApiMachineNamesUrl, page)
 		req, err := http.NewRequest(http.MethodGet, url, nil)
-		req.Header.Set("Authorization", fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(apiKey))))
 		if err != nil {
 			return nil, err
 		}
+
+		req.Header.Set("Authorization", fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(apiKey))))
 
 		res, err := httpClient.Do(req)
 		if err != nil {
 			return nil, err
 		}
-		defer res.Body.Close()
+		if res.StatusCode >= 400 {
+			res.Body.Close()
+			return nil, fmt.Errorf("got status %d from wakatime api", res.StatusCode)
+		}
 
 		var machineData wakatime.MachineViewModel
-		if err := json.NewDecoder(res.Body).Decode(&machineData); err != nil {
+		err = json.NewDecoder(res.Body).Decode(&machineData)
+		res.Body.Close()
+		if err != nil {
 			return nil, err
 		}
 
 		for _, ma := range machineData.Data {
-			machines[ma.Id] = ma
+			if ma != nil {
+				machines[ma.Id] = ma
+			}
 		}
 
-		if page == machineData.TotalPages {
+		if page >= machineData.TotalPages {
 			break
 		}
 	}
@@ -61,27 +69,35 @@ func fetchUserAgents(baseUrl, apiKey string) (map[string]*wakatime.UserAgentEntr
 	for page := 1; ; page++ {
 		url := fmt.Sprintf("%s%s?page=%d", baseUrl, config.WakatimeApiUserAgentsUrl, page)
 		req, err := http.NewRequest(http.MethodGet, url, nil)
-		req.Header.Set("Authorization", fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(apiKey))))
 		if err != nil {
 			return nil, err
 		}
+
+		req.Header.Set("Authorization", fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(apiKey))))
 
 		res, err := httpClient.Do(req)
 		if err != nil {
 			return nil, err
 		}
-		defer res.Body.Close()
+		if res.StatusCode >= 400 {
+			res.Body.Close()
+			return nil, fmt.Errorf("got status %d from wakatime api", res.StatusCode)
+		}
 
 		var userAgentsData wakatime.UserAgentsViewModel
-		if err := json.NewDecoder(res.Body).Decode(&userAgentsData); err != nil {
+		err = json.NewDecoder(res.Body).Decode(&userAgentsData)
+		res.Body.Close()
+		if err != nil {
 			return nil, err
 		}
 
 		for _, ua := range userAgentsData.Data {
-			userAgents[ua.Id] = ua
+			if ua != nil {
+				userAgents[ua.Id] = ua
+			}
 		}
 
-		if page == userAgentsData.TotalPages {
+		if page >= userAgentsData.TotalPages {
 			break
 		}
 	}
