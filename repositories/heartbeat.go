@@ -307,21 +307,21 @@ func (r *HeartbeatRepository) GetRangeByUser(user *models.User) (*models.RangeBy
 	return result, err
 }
 
-func (r *HeartbeatRepository) Count(approximate bool) (count int64, err error) {
+func (r *HeartbeatRepository) Count(approximate bool) (int64, error) {
+	var count int64
 	if r.config.Db.IsMySQL() && approximate {
-		err = r.db.Table("information_schema.tables").
+		err := r.db.Table("information_schema.tables").
 			Select("table_rows").
 			Where("table_schema = ?", r.config.Db.Name).
 			Where("table_name = 'heartbeats'").
 			Scan(&count).Error
+		if err == nil && count != 0 {
+			return count, nil
+		}
 	}
 
-	if count == 0 {
-		err = r.db.
-			Model(&models.Heartbeat{}).
-			Count(&count).Error
-	}
-	return count, nil
+	err := r.db.Model(&models.Heartbeat{}).Count(&count).Error
+	return count, err
 }
 
 func (r *HeartbeatRepository) CountByUser(user *models.User) (int64, error) {
