@@ -339,7 +339,8 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_Retrieve() {
 	assert.Equal(suite.T(), 45*time.Minute, result.TotalTimeByKey(models.SummaryProject, TestProject1))
 	assert.Equal(suite.T(), 45*time.Minute, result.TotalTimeByKey(models.SummaryProject, TestProject2))
 	assert.Equal(suite.T(), 200, result.NumHeartbeats)
-	suite.DurationService.AssertNumberOfCalls(suite.T(), "Get", 2+1)
+	suite.DurationService.AssertCalled(suite.T(), "Get", summaries[0].ToTime.T(), summaries[1].FromTime.T(), suite.TestUser, mock.Anything, mock.Anything, false)
+	suite.DurationService.AssertNumberOfCalls(suite.T(), "Get", 2+1+1)
 }
 
 func (suite *SummaryServiceTestSuite) TestSummaryService_Retrieve_DuplicateSummaries() {
@@ -707,6 +708,17 @@ func (suite *SummaryServiceTestSuite) TestSummaryService_getMissingIntervals() {
 	assert.Equal(suite.T(), from2, r5[1].End)
 	assert.Equal(suite.T(), to2, r5[2].Start)
 	assert.Equal(suite.T(), to2.Add(time.Hour), r5[2].End)
+}
+
+func TestSummaryServiceMissingFullDay(t *testing.T) {
+	day := time.Date(2026, time.November, 1, 0, 0, 0, 0, time.UTC)
+	missingStart, missingEnd, end := day.AddDate(0, 0, 1), day.AddDate(0, 0, 2), day.AddDate(0, 0, 3)
+	summaries := []*models.Summary{
+		{FromTime: models.CustomTime(day), ToTime: models.CustomTime(missingStart)},
+		{FromTime: models.CustomTime(missingEnd), ToTime: models.CustomTime(end)},
+	}
+	got := (&SummaryService{}).getMissingIntervals(day, end, summaries, false)
+	assert.Equal(t, []*models.Interval{{Start: missingStart, End: missingEnd}}, got)
 }
 
 func (suite *SummaryServiceTestSuite) TestSummaryService_HeartbeatCreateEvent_ClearsNewerSummaries() {

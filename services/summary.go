@@ -534,14 +534,12 @@ func (srv *SummaryService) getMissingIntervals(from, to time.Time, summaries []*
 		// this requires that a summary exists for every single day in a year and none is skipped, which shouldn't ever happen
 		// non-precise mode is mainly for speed when fetching summaries over large intervals and trades speed for summary accuracy / comprehensiveness
 		if !precise {
-			td1 = datetime.BeginOfDay(t1).AddDate(0, 0, 1)
-			td2 = datetime.BeginOfDay(t2)
-
-			// we always want to jump to beginning of next day
-			// however, if left summary ends already at midnight, we would instead jump to beginning of second-next day -> go back again
-			if td1.AddDate(0, 0, 1).Equal(t1) {
-				td1 = td1.Add(-1 * time.Hour)
+			// A summary ending at midnight has not covered any part of the day starting there.
+			td1 = datetime.BeginOfDay(t1)
+			if !td1.Equal(t1) {
+				td1 = td1.AddDate(0, 0, 1)
 			}
+			td2 = datetime.BeginOfDay(t2)
 		}
 
 		// one or more day missing in between?
