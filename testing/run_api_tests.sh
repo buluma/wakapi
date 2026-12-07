@@ -141,3 +141,8 @@ if [ "$DB_TYPE" == "sqlite" ]; then
 
     kill_wakapi
 fi
+
+if [ "$DB_TYPE" == "postgres" ]; then
+    (cd "$script_dir/.." && WAKAPI_TEST_POSTGRES_DSN="host=127.0.0.1 port=55432 user=wakapi password=wakapi dbname=wakapi sslmode=disable" \
+        CGO_ENABLED=0 go test ./repositories -run '^TestResetPostgresHeartbeatSequence$' -count=1)
+fi
