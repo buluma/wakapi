@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"iter"
 	"strings"
 	"time"
@@ -78,12 +79,17 @@ func (r *BaseRepository) VacuumOrOptimize() {
 			return
 		}
 
-		for table := range tables {
+		failed := 0
+		for _, table := range tables {
 			conf.Log().Info("optimizing table", "table", table)
-			if err := r.db.Exec("optimize table ?", table).Error; err != nil {
-				conf.Log().Error("failed to optimize table", "table", table)
-				continue
+			if err := r.optimizeMySQLTable(table); err != nil {
+				conf.Log().Error("failed to optimize table", "table", table, "error", err)
+				failed++
 			}
+		}
+		if failed > 0 {
+			conf.Log().Error("table optimization finished with failures", "failed", failed, "total", len(tables), "time_elapsed", time.Since(t0))
+			return
 		}
 
 		conf.Log().Info("table optimizing done", "time_elapsed", time.Since(t0))
@@ -93,6 +99,35 @@ func (r *BaseRepository) VacuumOrOptimize() {
 	conf.Log().Info("skipping vacuuming or optimization, because running on neither sqlite, nor postgres, nor mysql")
 }
 
+func (r *BaseRepository) optimizeMySQLTable(table string) error {
+	// Quote the whole name as a MySQL identifier, escaping any embedded backticks.
+	identifier := "`" + strings.ReplaceAll(table, "`", "``") + "`"
+	var results []struct {
+		Type string `gorm:"column:Msg_type"`
+		Text string `gorm:"column:Msg_text"`
+	}
+	if err := r.db.Raw("optimize table " + identifier).Scan(&results).Error; err != nil {
+		return err
+	}
+
+	// MySQL and MariaDB can report failures in result rows even when the query succeeds.
+	var ok bool
+	var lastMessage string
+	for _, result := range results {
+		lastMessage = result.Text
+		switch strings.ToLower(result.Type) {
+		case "error":
+			return errors.New(result.Text)
+		case "status":
+			ok = strings.EqualFold(result.Text, "OK") || strings.EqualFold(result.Text, "Table is already up to date")
+		}
+	}
+	if !ok {
+		return fmt.Errorf("optimization returned no successful status (last message: %q)", lastMessage)
+	}
+	return nil
+}
+
 func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) error {
 	// insert in chunks, because otherwise sqlite (later also mysql) will complain about too many placeholders in prepared query, see https://github.com/muety/wakapi/issues/840
 	chunks := slice.Chunk[T](data, chunkSize)
@@ -100,7 +135,8 @@ func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) 
 	if txPerBatch {
 		for _, chunk := range chunks {
 			if err := db.Transaction(func(tx *gorm.DB) error {
-				return insertBatch[T](chunk, model, tx)
+				_, err := insertBatch[T](chunk, model, tx)
+				return err
 			}); err != nil {
 				return err
 			}
@@ -110,7 +146,7 @@ func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) 
 
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, chunk := range chunks {
-			if err := insertBatch[T](chunk, model, tx); err != nil {
+			if _, err := insertBatch[T](chunk, model, tx); err != nil {
 				return err
 			}
 		}
@@ -118,16 +154,9 @@ func InsertBatchChunked[T any](data []T, model T, db *gorm.DB, txPerBatch bool) 
 	})
 }
 
-func insertBatch[T any](data []T, model T, db *gorm.DB) error {
-	if err := db.
-		Clauses(clause.OnConflict{
-			DoNothing: true,
-		}).
-		Model(model).
-		Create(&data).Error; err != nil {
-		return err
-	}
-	return nil
+func insertBatch[T any](data []T, model T, db *gorm.DB) (int64, error) {
+	result := db.Clauses(clause.OnConflict{DoNothing: true}).Model(model).Create(&data)
+	return result.RowsAffected, result.Error
 }
 
 // scanRowsSeq runs query when iterated and yields one row at a time. Unlike streamRows,

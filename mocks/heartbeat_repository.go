@@ -19,6 +19,12 @@ func (m *HeartbeatRepositoryMock) InsertBatch(h []*models.Heartbeat) error {
 	return args.Error(0)
 }
 
+func (m *HeartbeatRepositoryMock) InsertBatchCounts(h []*models.Heartbeat) (map[string]int64, error) {
+	args := m.Called(h)
+	counts, _ := args.Get(0).(map[string]int64)
+	return counts, args.Error(1)
+}
+
 func (m *HeartbeatRepositoryMock) GetAll() ([]*models.Heartbeat, error) {
 	args := m.Called()
 	if args.Get(0) != nil {

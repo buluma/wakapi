@@ -398,7 +398,11 @@ func (h *MetricsHandler) getAdminMetrics(user *models.User) (*mm.Metrics, error)
 	}
 
 	totalUsers, _ := h.userSrvc.Count()
-	totalHeartbeats, _ := h.heartbeatSrvc.Count(true)
+	totalHeartbeats, err := h.heartbeatSrvc.Count(true)
+	if err != nil {
+		conf.Log().Error("failed to count heartbeats for metric", "error", err)
+		return nil, err
+	}
 	slog.Debug("finished counting users and heartbeats", "duration", time.Since(t0))
 
 	activeUsers, err := h.userSrvc.GetActive(false)

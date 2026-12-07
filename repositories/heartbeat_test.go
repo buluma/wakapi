@@ -13,6 +13,7 @@ import (
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/models"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"gorm.io/gorm"
 )
@@ -476,4 +477,35 @@ func (suite *HeartbeatRepositoryTestSuite) TestScanRowsWithStopsAtFirstScanError
 	suite.Equal([]string{"scan-with-0"}, entities, "rows after a failed scan must not be reported as success")
 	suite.Equal(2, scanned, "reading stops at the first scan error")
 	suite.requireNoOpenRows()
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestCountFallsBackFromFailedEstimate() {
+	// SQLite has no MySQL information_schema, so the estimate fails.
+	cfg := config.Empty()
+	cfg.Db.Dialect = config.SQLDialectMysql
+	repo := &HeartbeatRepository{BaseRepository: NewBaseRepository(suite.TestDb), config: cfg}
+	exact, err := repo.Count(false)
+	suite.Require().NoError(err)
+	suite.Positive(exact)
+	count, err := repo.Count(true)
+	suite.Require().NoError(err)
+	suite.Equal(exact, count)
+}
+
+func TestHeartbeatRepositoryCountReturnsQueryError(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "empty.db")), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, sqlDB.Close()) })
+
+	cfg := config.Empty()
+	repo := &HeartbeatRepository{BaseRepository: NewBaseRepository(db), config: cfg}
+	for _, approximate := range []bool{false, true} {
+		if approximate {
+			cfg.Db.Dialect = config.SQLDialectMysql
+		}
+		_, err := repo.Count(approximate)
+		assert.ErrorContains(t, err, "no such table: heartbeats")
+	}
 }
