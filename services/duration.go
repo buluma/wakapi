@@ -91,7 +91,8 @@ func NewDurationService(durationRepository repositories.IDurationRepository, hea
 	return srv
 }
 
-func (srv *DurationService) Get(from, to time.Time, user *models.User, filters *models.Filters, customTimeout *time.Duration, skipCache bool) (durations models.Durations, err error) {
+// Get returns durations for [from, to). ctx bounds live heartbeat reads, so a cancelled request stops reading.
+func (srv *DurationService) Get(ctx context.Context, from, to time.Time, user *models.User, filters *models.Filters, customTimeout *time.Duration, skipCache bool) (durations models.Durations, err error) {
 	// note about "multi-level" durations at different intervals:
 	// while durations themselves store the interval (aka. heartbeats timeout) they were computed for, we currently don't support actually storing durations at different intervals
 	// if an interval different from the user's preference is requested, recompute durations live from heartbeats and skip cache
@@ -100,7 +101,7 @@ func (srv *DurationService) Get(from, to time.Time, user *models.User, filters *
 
 	// recompute live
 	if skipCache {
-		durations, err = srv.getLive(from, to, user, effectiveTimeout, filters.IsProjectDetails())
+		durations, err = srv.getLive(ctx, from, to, user, effectiveTimeout, filters.IsProjectDetails())
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +138,7 @@ func (srv *DurationService) Get(from, to time.Time, user *models.User, filters *
 	}
 
 	if needLive && (missingFrom.IsZero() || missingFrom.Before(to)) {
-		missing, err := srv.getLive(missingFrom, to, user, effectiveTimeout, filters.IsProjectDetails())
+		missing, err := srv.getLive(ctx, missingFrom, to, user, effectiveTimeout, filters.IsProjectDetails())
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +183,8 @@ func (srv *DurationService) Regenerate(user *models.User, forceAll bool) {
 
 	slog.Info("generating ephemeral durations for user up until now", "user", user.ID, "from", from)
 
-	durations, err := srv.Get(from, time.Now(), user, nil, nil, forceAll)
+	// regeneration runs as a background job, independent of any request
+	durations, err := srv.Get(context.Background(), from, time.Now(), user, nil, nil, forceAll)
 	if err != nil {
 		config.Log().Error("failed to regenerate ephemeral durations for user up until now", "user", user.ID, "error", err)
 		return
@@ -258,12 +260,11 @@ func (srv *DurationService) getCached(from, to time.Time, user *models.User, fil
 	return models.Durations(durations).Augmented(languageMappings).Sorted(), nil
 }
 
-func (srv *DurationService) getLive(from, to time.Time, user *models.User, interval time.Duration, includeEntities bool) (models.Durations, error) {
+func (srv *DurationService) getLive(ctx context.Context, from, to time.Time, user *models.User, interval time.Duration, includeEntities bool) (models.Durations, error) {
 	heartbeatsTimeout := interval
 	tz := user.TZ()
 
-	// TODO: pass the caller's context once DurationService.Get takes one; Regenerate runs as a background job.
-	heartbeats := srv.heartbeatService.StreamAllWithinExcludingHeartbeats(context.TODO(), from, to, user, models.ExcludeFromDurations)
+	heartbeats := srv.heartbeatService.StreamAllWithinExcludingHeartbeats(ctx, from, to, user, models.ExcludeFromDurations)
 
 	// Aggregation
 	// The below logic is approximately (no filtering, no "same day"-check) equivalent to the SQL query at scripts/aggregate_durations_mysql.sql.

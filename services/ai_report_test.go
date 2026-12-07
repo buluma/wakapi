@@ -84,7 +84,7 @@ func TestAIReportService_Get(t *testing.T) {
 					durations = models.Durations{}
 				}
 				// Cached durations, not a recompute: the duration service fills a missing tail itself.
-				durationService.On("Get", from, to, user, reviewFilters, (*time.Duration)(nil), false).Return(durations, tc.durationErr).Once()
+				durationService.On("Get", mock.Anything, from, to, user, reviewFilters, (*time.Duration)(nil), false).Return(durations, tc.durationErr).Once()
 				aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "repo").Return("Repo", tc.aliasErr).Once()
 			}
 

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"iter"
@@ -175,7 +176,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get() {
 	from, to = suite.TestStartTime.Add(-1*time.Hour), suite.TestStartTime.Add(-1*time.Minute)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Nil(suite.T(), err)
 	assert.Empty(suite.T(), durations)
@@ -184,7 +185,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get() {
 	from, to = suite.TestStartTime.Add(-1*time.Hour), suite.TestStartTime.Add(1*time.Second)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 1)
@@ -195,7 +196,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get() {
 	from, to = suite.TestStartTime, suite.TestStartTime.Add(1*time.Hour)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 3)
@@ -223,7 +224,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Filtered() {
 	from, to = suite.TestStartTime.Add(-1*time.Hour), suite.TestStartTime.Add(1*time.Hour)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, models.NewFiltersWith(models.SummaryEditor, TestEditorGoland), nil, true)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, models.NewFiltersWith(models.SummaryEditor, TestEditorGoland), nil, true)
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 2)
 	assert.Equal(suite.T(), 30*time.Second, durations[0].Duration)
@@ -254,7 +255,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Filtered_AiModel(
 	from, to := suite.TestStartTime.Add(-1*time.Hour), suite.TestStartTime.Add(1*time.Hour)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice([]*models.Heartbeat{h1, h2}), nil)
 
-	durations, err := sut.Get(from, to, suite.TestUser, models.NewFiltersWith(models.SummaryAiModel, TestAiModelClaude), nil, true)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, models.NewFiltersWith(models.SummaryAiModel, TestAiModelClaude), nil, true)
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 1)
 	assert.Equal(suite.T(), TestAiModelClaude, durations[0].AIModel)
@@ -275,7 +276,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_ProjectDetails() 
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
 	testFilters := models.NewFiltersWith(models.SummaryEditor, TestEditorGoland).With(models.SummaryProject, TestProject1)
-	durations, err = sut.Get(from, to, suite.TestUser, testFilters, nil, true)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, testFilters, nil, true)
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 3)
 	assert.Equal(suite.T(), TestEntity1, durations[0].Entity) // first duration is split up into two parts, because of different filenames when requesting project details
@@ -301,7 +302,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_CustomTimeout() {
 	/* Test 1 */
 	call1 := suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 	suite.TestUser.HeartbeatsTimeoutSec = 60
-	durations, _ = sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, _ = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Len(suite.T(), durations, 3)
 	assert.Equal(suite.T(), 30*time.Second, durations[0].Duration)
@@ -315,7 +316,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_CustomTimeout() {
 	/* Test 2 */
 	call2 := suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 	suite.TestUser.HeartbeatsTimeoutSec = 130
-	durations, _ = sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, _ = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Len(suite.T(), durations, 3)
 	assert.Equal(suite.T(), 30*time.Second, durations[0].Duration)
@@ -329,7 +330,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_CustomTimeout() {
 	/* Test 3 */
 	call3 := suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 	suite.TestUser.HeartbeatsTimeoutSec = 140
-	durations, _ = sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, _ = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Len(suite.T(), durations, 2)
 	assert.Equal(suite.T(), 180*time.Second, durations[0].Duration)
@@ -369,7 +370,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Cached() {
 	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser, mock.Anything).Return(testDurations, nil)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, toCached, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(toCached, to, suite.TestHeartbeats)), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, nil, nil, false)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, false)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 3)
@@ -394,7 +395,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Cached_EmptyCache
 	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser, mock.Anything).Return([]*models.Duration{}, nil)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, nil, nil, false)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, false)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 3)
@@ -468,7 +469,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_CustomInterval() 
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice(filterHeartbeats(from, to, suite.TestHeartbeats)), nil)
 
 	customInterval := 15 * time.Minute
-	durations, err = sut.Get(from, to, suite.TestUser, nil, &customInterval, false)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, &customInterval, false)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 2)
@@ -496,7 +497,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_WithLanguageMappi
 	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser, mock.Anything).Return(testDurations, nil)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, mock.Anything, mock.Anything, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice([]*models.Heartbeat{}), nil)
 
-	durations, err = sut.Get(from, to, suite.TestUser, nil, nil, false)
+	durations, err = sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, false)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 1)
@@ -543,7 +544,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_WithLanguageMappi
 	from, to := suite.TestStartTime.Add(-1*time.Hour), suite.TestStartTime.Add(1*time.Hour)
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).Return(streamSlice([]*models.Heartbeat{h1, h2, h3}), nil)
 
-	durations, err := sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	assert.Nil(suite.T(), err)
 	assert.Len(suite.T(), durations, 3)
@@ -839,7 +840,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_SameDayTimezone()
 		Return(streamSlice(heartbeats), nil).
 		Once()
 
-	durations, err := sut.Get(from, to, nyUser, nil, nil, true)
+	durations, err := sut.Get(context.Background(), from, to, nyUser, nil, nil, true)
 	assert.NoError(suite.T(), err)
 	// because both heartbeats fall on Oct 1 in America/New_York, sameDay is true and they get merged into 1 duration
 	assert.Len(suite.T(), durations, 1)
@@ -880,7 +881,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_SameDayTimezone()
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from2, to2, nyUser, models.ExcludeFromDurations).
 		Return(streamSlice(heartbeatsMidnight), nil).Once()
 
-	durationsMidnight, err := sut.Get(from2, to2, nyUser, nil, nil, true)
+	durationsMidnight, err := sut.Get(context.Background(), from2, to2, nyUser, nil, nil, true)
 	assert.NoError(suite.T(), err)
 	// because they cross midnight in America/New_York, sameDay is false, splitting them into 2 durations
 	assert.Len(suite.T(), durationsMidnight, 2)
@@ -923,7 +924,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Filter_Cached_Tai
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, expectedMissingFrom, to, suite.TestUser, models.ExcludeFromDurations).
 		Return(streamSlice([]*models.Heartbeat{liveHeartbeat}), nil).Once()
 
-	durations, err := sut.Get(from, to, suite.TestUser, testFilters, nil, false)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, testFilters, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Len(suite.T(), durations, 2)
 	assert.Equal(suite.T(), TestLanguageGo, durations[0].Language)
@@ -957,7 +958,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Filter_Cached_NoL
 	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser, mock.Anything).Return(cachedDurations, nil).Once()
 	suite.DurationRepository.On("GetLatestByUser", suite.TestUser).Return(latestDuration, nil).Once()
 
-	durations, err := sut.Get(from, to, suite.TestUser, testFilters, nil, false)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, testFilters, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Len(suite.T(), durations, 1)
 	assert.Equal(suite.T(), TestLanguageGo, durations[0].Language)
@@ -981,7 +982,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_Filter_Cached_Emp
 	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser, mock.Anything).Return([]*models.Duration{}, nil).Once()
 	suite.DurationRepository.On("GetLatestByUser", suite.TestUser).Return(latestDuration, nil).Once()
 
-	durations, err := sut.Get(from, to, suite.TestUser, testFilters, nil, false)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, testFilters, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Empty(suite.T(), durations)
 }
@@ -1014,7 +1015,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_ProjectFilter_Sel
 	suite.DurationRepository.On("GetAllWithinByFilters", from, to, suite.TestUser, mock.Anything).Return(cachedDurations, nil).Once()
 	suite.DurationRepository.On("GetLatestByUser", suite.TestUser).Return(latestDuration, nil).Once()
 
-	durations, err := sut.Get(from, to, suite.TestUser, testFilters, nil, false)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, testFilters, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Len(suite.T(), durations, 1)
 	assert.Equal(suite.T(), TestProject1, durations[0].Project)
@@ -1150,7 +1151,7 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_CachedReviewCateg
 		map[string][]string{"category": {models.HeartbeatCategoryCodeReviewing}}).Return([]*models.Duration{review}, nil).Once()
 	suite.DurationRepository.On("GetLatestByUser", suite.TestUser).Return(latest, nil).Once()
 
-	durations, err := sut.Get(from, to, suite.TestUser, filters, nil, false)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, filters, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), models.Durations{review}, durations)
 	suite.HeartbeatService.AssertNotCalled(suite.T(), "StreamAllWithinExcludingHeartbeats", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -1181,8 +1182,25 @@ func (suite *DurationServiceTestSuite) TestDurationService_Get_ReturnsReadError(
 	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats", mock.Anything, from, to, suite.TestUser, models.ExcludeFromDurations).
 		Return(streamSliceThenError(filterHeartbeats(from, to, suite.TestHeartbeats)[:1], readFailure))
 
-	durations, err := sut.Get(from, to, suite.TestUser, nil, nil, true)
+	durations, err := sut.Get(context.Background(), from, to, suite.TestUser, nil, nil, true)
 
 	suite.ErrorIs(err, readFailure)
 	suite.Empty(durations)
+}
+
+func (suite *DurationServiceTestSuite) TestDurationService_Get_PassesCallerContextToHeartbeatReads() {
+	sut := NewDurationService(suite.DurationRepository, suite.HeartbeatService, suite.UserService, suite.LanguageMappingService)
+	type ctxKey struct{}
+	ctx := context.WithValue(context.Background(), ctxKey{}, "caller")
+	from, to := suite.TestStartTime.Add(30*24*time.Hour), suite.TestStartTime.Add(30*24*time.Hour+time.Hour)
+
+	suite.HeartbeatService.On("StreamAllWithinExcludingHeartbeats",
+		mock.MatchedBy(func(c context.Context) bool { return c.Value(ctxKey{}) == "caller" }),
+		from, to, suite.TestUser, models.ExcludeFromDurations).
+		Return(streamSlice([]*models.Heartbeat{}), nil).Once()
+
+	_, err := sut.Get(ctx, from, to, suite.TestUser, nil, nil, true)
+
+	suite.Require().NoError(err)
+	suite.HeartbeatService.AssertExpectations(suite.T())
 }

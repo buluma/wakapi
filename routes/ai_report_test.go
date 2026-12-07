@@ -68,7 +68,7 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 					durations = append(durations, tc.duration)
 				}
 				filters := models.NewFiltersWith(models.SummaryCategory, models.HeartbeatCategoryCodeReviewing)
-				durationService.On("Get", from, to, user, filters, (*time.Duration)(nil), false).Return(durations, nil).Once()
+				durationService.On("Get", mock.Anything, from, to, user, filters, (*time.Duration)(nil), false).Return(durations, nil).Once()
 				if tc.heartbeat.Project != "" {
 					aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "repo").Return("Repo", nil).Once()
 				}

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -231,7 +232,8 @@ func (srv *SummaryService) Retrieve(from, to time.Time, user *models.User, filte
 
 func (srv *SummaryService) Summarize(from, to time.Time, user *models.User, filters *models.Filters, customTimeout *time.Duration) (*models.Summary, error) {
 	// Initialize and fetch data
-	durations, err := srv.durationService.Get(from, to, user, filters, customTimeout, false)
+	// Summarize has no request context yet, so its duration reads run to completion
+	durations, err := srv.durationService.Get(context.Background(), from, to, user, filters, customTimeout, false)
 	if err != nil {
 		return nil, err
 	}

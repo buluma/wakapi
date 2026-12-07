@@ -133,7 +133,7 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 	if summaryParams.RangeDays() > 1 { // get at most 24 hours of hourly breakdown
 		hourlyBreakdownFrom = summaryParams.To.Add(-24 * time.Hour)
 	}
-	if durations, err := h.durationSrvc.Get(hourlyBreakdownFrom, summaryParams.To, summaryParams.User, summaryParams.Filters, nil, false); err == nil {
+	if durations, err := h.durationSrvc.Get(r.Context(), hourlyBreakdownFrom, summaryParams.To, summaryParams.User, summaryParams.Filters, nil, false); err == nil {
 		hourlyBreakdown = view.NewHourlyBreakdownViewModel(view.NewHourlyBreakdownItems(durations, func(t uint8, k string) string {
 			s, _ := h.aliasSrvc.GetAliasOrDefault(user.ID, t, k)
 			return s
