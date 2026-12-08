@@ -37,6 +37,7 @@ type WebAuthnTestSuite struct {
 	ApiKeyService          *mocks.MockApiKeyService
 	HeartbeatService       *mocks.HeartbeatServiceMock
 	LanguageMappingService *mocks.LanguageMappingServiceMock
+	ProjectRuleService     *mocks.ProjectRuleServiceMock
 	UserNonLocal           *models.User
 	UserA                  *models.User
 	UserB                  *models.User
@@ -67,7 +68,8 @@ func (suite *WebAuthnTestSuite) BeforeTest(suiteName, testName string) {
 	suite.ProjectLabelService = new(mocks.ProjectLabelServiceMock)
 	suite.ApiKeyService = new(mocks.MockApiKeyService)
 	suite.LanguageMappingService = new(mocks.LanguageMappingServiceMock)
-	suite.SettingsHandler = NewSettingsHandler(suite.UserService, suite.HeartbeatService, nil, nil, suite.AliasService, nil, suite.LanguageMappingService, suite.ProjectLabelService, nil, nil, suite.ApiKeyService, suite.WebauthnService)
+	suite.ProjectRuleService = new(mocks.ProjectRuleServiceMock)
+	suite.SettingsHandler = NewSettingsHandler(suite.UserService, suite.HeartbeatService, nil, nil, suite.AliasService, nil, suite.LanguageMappingService, suite.ProjectLabelService, suite.ProjectRuleService, nil, nil, suite.ApiKeyService, suite.WebauthnService)
 	suite.LoginHandler = NewLoginHandler(suite.UserService, nil, nil, suite.WebauthnService)
 	Init() // load templates
 
@@ -90,6 +92,7 @@ func (suite *WebAuthnTestSuite) BeforeTest(suiteName, testName string) {
 
 func (suite *WebAuthnTestSuite) mockSettingsViewDefaults() {
 	suite.LanguageMappingService.On("GetByUser", mock.Anything).Return([]*models.LanguageMapping{}, nil).Maybe()
+	suite.ProjectRuleService.On("GetByUser", mock.Anything).Return([]*models.ProjectRule{}, nil).Maybe()
 	suite.AliasService.On("GetByUser", mock.Anything).Return([]*models.Alias{}, nil).Maybe()
 	suite.AliasService.On("GetByUserAndType", mock.Anything, mock.Anything).Return([]*models.Alias{}, nil).Maybe()
 	suite.ProjectLabelService.On("GetByUserGroupedInverted", mock.Anything).Return(map[string][]*models.ProjectLabel{}, nil).Maybe()

@@ -19,6 +19,7 @@ import (
 type HeartbeatServiceTestSuite struct {
 	suite.Suite
 	HeartbeatRepository *mocks.HeartbeatRepositoryMock
+	ProjectRuleService  *mocks.ProjectRuleServiceMock
 	eventBus            *hub.Hub
 	sut                 *HeartbeatService
 	user                *models.User
@@ -34,7 +35,9 @@ func (suite *HeartbeatServiceTestSuite) BeforeTest(suiteName, testName string) {
 	config.SetEventBus(suite.eventBus)
 
 	suite.HeartbeatRepository = new(mocks.HeartbeatRepositoryMock)
-	suite.sut = NewHeartbeatService(suite.HeartbeatRepository, new(mocks.LanguageMappingServiceMock))
+	suite.ProjectRuleService = new(mocks.ProjectRuleServiceMock)
+	suite.ProjectRuleService.On("GetByUser", mock.Anything).Return([]*models.ProjectRule{}, nil).Maybe()
+	suite.sut = NewHeartbeatService(suite.HeartbeatRepository, new(mocks.LanguageMappingServiceMock), suite.ProjectRuleService)
 
 	config.SetEventBus(originalEventBus)
 	suite.user = &models.User{ID: "u1"}
@@ -278,4 +281,53 @@ func (suite *HeartbeatServiceTestSuite) TestInsertDoesNotWaitForCount() {
 	close(release)
 	<-countDone
 	suite.Nil(suite.sut.countCache.Get(suite.sut.countTotalCacheKey()), "a count that overlaps an insert must not populate the cache")
+}
+
+func (suite *HeartbeatServiceTestSuite) TestInsertBatchAppliesProjectRules() {
+	suite.ProjectRuleService.ExpectedCalls = nil
+	suite.ProjectRuleService.On("GetByUser", suite.user.ID).Return([]*models.ProjectRule{
+		{Pattern: `^rollcall\.opsio\.space$`, Project: "rollcall"},
+	}, nil)
+
+	browsing := &models.Heartbeat{UserID: suite.user.ID, Entity: "rollcall.opsio.space", Time: models.CustomTime(time.Unix(100, 0))}
+	withProject := &models.Heartbeat{UserID: suite.user.ID, Entity: "rollcall.opsio.space", Project: "client-sent", Time: models.CustomTime(time.Unix(200, 0))}
+	unmatched := &models.Heartbeat{UserID: suite.user.ID, Entity: "github.com", Time: models.CustomTime(time.Unix(300, 0))}
+	browsing.Hashed()
+	hashBefore := browsing.Hash
+	withProject.Hashed()
+	unmatched.Hashed()
+	suite.HeartbeatRepository.On("InsertBatchCounts", mock.Anything).Return(map[string]int64{suite.user.ID: 3}, nil).Once()
+
+	suite.Require().NoError(suite.sut.InsertBatch([]*models.Heartbeat{browsing, withProject, unmatched}))
+
+	suite.Equal("rollcall", browsing.Project, "a heartbeat without a project gets the matching rule's project")
+	suite.Equal(hashBefore, browsing.Hash, "the deduplication hash stays the one of the heartbeat as sent")
+	suite.Equal("client-sent", withProject.Project, "a project sent by the client is never overwritten")
+	suite.Equal("", unmatched.Project)
+}
+
+func (suite *HeartbeatServiceTestSuite) TestApplyProjectRules() {
+	suite.ProjectRuleService.ExpectedCalls = nil
+	suite.ProjectRuleService.On("GetByUser", suite.user.ID).Return([]*models.ProjectRule{
+		{Pattern: `^rollcall\.opsio\.space$`, Project: "rollcall"},
+		{Pattern: `~/Documents/GitHub/([^/\s]+)`, Project: "$1"},
+	}, nil)
+	suite.HeartbeatRepository.On("GetEntitiesWithoutProject", suite.user).Return([]string{
+		"rollcall.opsio.space", "github.com", "on_load.js — ~/Documents/GitHub/Streamline", "Project — ~/Documents/GitHub/Streamline",
+	}, nil).Once()
+	suite.HeartbeatRepository.On("SetProjectWhereMissing", suite.user, []string{"rollcall.opsio.space"}, "rollcall").Return(int64(176), nil).Once()
+	suite.HeartbeatRepository.On("SetProjectWhereMissing", suite.user, []string{"on_load.js — ~/Documents/GitHub/Streamline", "Project — ~/Documents/GitHub/Streamline"}, "Streamline").Return(int64(7), nil).Once()
+
+	updated, err := suite.sut.ApplyProjectRules(suite.user)
+
+	suite.Require().NoError(err)
+	suite.Equal(int64(183), updated)
+	suite.HeartbeatRepository.AssertExpectations(suite.T())
+}
+
+func (suite *HeartbeatServiceTestSuite) TestApplyProjectRulesWithoutRules() {
+	updated, err := suite.sut.ApplyProjectRules(suite.user)
+	suite.Require().NoError(err)
+	suite.Zero(updated)
+	suite.HeartbeatRepository.AssertNotCalled(suite.T(), "GetEntitiesWithoutProject", mock.Anything)
 }

@@ -45,6 +45,7 @@ type IProjectService interface {
 type IHeartbeatService interface {
 	Insert(*models.Heartbeat) error
 	InsertBatch([]*models.Heartbeat) error
+	ApplyProjectRules(*models.User) (int64, error)
 	Count(bool) (int64, error)
 	CountByUser(*models.User) (int64, error)
 	CountByUsers([]*models.User) ([]*models.CountByUser, error)
@@ -86,6 +87,13 @@ type IKeyValueService interface {
 	DeleteWildcard(string) error
 	DeleteWildcardTx(string, *gorm.DB) error
 	ReplaceKeySuffix(string, string) error
+}
+
+type IProjectRuleService interface {
+	GetById(uint) (*models.ProjectRule, error)
+	GetByUser(string) ([]*models.ProjectRule, error)
+	Create(*models.ProjectRule) (*models.ProjectRule, error)
+	Delete(*models.ProjectRule) error
 }
 
 type ILanguageMappingService interface {

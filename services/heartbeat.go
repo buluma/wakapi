@@ -24,13 +24,14 @@ type HeartbeatService struct {
 	eventBus            *hub.Hub
 	repository          repositories.IHeartbeatRepository
 	languageMappingSrvc ILanguageMappingService
+	projectRuleSrvc     IProjectRuleService
 	cacheLock           *sync.RWMutex
 	countLock           sync.Mutex
 	countGeneration     uint64
 	countWrites         int
 }
 
-func NewHeartbeatService(heartbeatRepo repositories.IHeartbeatRepository, languageMappingService ILanguageMappingService) *HeartbeatService {
+func NewHeartbeatService(heartbeatRepo repositories.IHeartbeatRepository, languageMappingService ILanguageMappingService, projectRuleService IProjectRuleService) *HeartbeatService {
 	c := ttlcache.New[string, any](
 		ttlcache.WithTTL[string, any](24*time.Hour),
 		ttlcache.WithDisableTouchOnHit[string, any](),
@@ -50,6 +51,7 @@ func NewHeartbeatService(heartbeatRepo repositories.IHeartbeatRepository, langua
 		eventBus:            config.EventBus(),
 		repository:          heartbeatRepo,
 		languageMappingSrvc: languageMappingService,
+		projectRuleSrvc:     projectRuleService,
 		cacheLock:           &sync.RWMutex{}, // if this turns out as a bottleneck, we might switch to per-user caches organized in a map
 	}
 
@@ -145,12 +147,17 @@ func (srv *HeartbeatService) InsertBatch(heartbeats []*models.Heartbeat) error {
 	}
 
 	hashes := datastructure.New[string]()
+	rulesByUser := make(map[string][]*models.ProjectRule)
 
 	// https://github.com/muety/wakapi/issues/139
 	filteredHeartbeats := make([]*models.Heartbeat, 0, len(heartbeats))
 	for _, hb := range heartbeats {
 		if !hashes.Contain(hb.Hash) {
 			hb = hb.Sanitize()
+			// after hashing (done by the caller), so the deduplication hash stays the one of the heartbeat as sent
+			if err := srv.applyProjectRule(hb, rulesByUser); err != nil {
+				return err
+			}
 			filteredHeartbeats = append(filteredHeartbeats, hb)
 			hashes.Add(hb.Hash)
 		}
@@ -162,6 +169,64 @@ func (srv *HeartbeatService) InsertBatch(heartbeats []*models.Heartbeat) error {
 		go srv.notifyBatch(filteredHeartbeats)
 	}
 	return err
+}
+
+// applyProjectRule sets the project of a heartbeat sent without one from the user's project rules, if one matches.
+func (srv *HeartbeatService) applyProjectRule(hb *models.Heartbeat, rulesByUser map[string][]*models.ProjectRule) error {
+	if hb.Project != "" || srv.projectRuleSrvc == nil {
+		return nil
+	}
+	rules, ok := rulesByUser[hb.UserID]
+	if !ok {
+		var err error
+		if rules, err = srv.projectRuleSrvc.GetByUser(hb.UserID); err != nil {
+			return err
+		}
+		rulesByUser[hb.UserID] = rules
+	}
+	if project, ok := models.ResolveProject(rules, hb.Entity); ok {
+		hb.Project = project
+	}
+	return nil
+}
+
+// ApplyProjectRules assigns projects from the user's project rules to their stored heartbeats that have none.
+// It returns the number of heartbeats updated. Durations and summaries need regenerating to reflect the change.
+func (srv *HeartbeatService) ApplyProjectRules(user *models.User) (int64, error) {
+	if srv.projectRuleSrvc == nil {
+		return 0, nil
+	}
+	rules, err := srv.projectRuleSrvc.GetByUser(user.ID)
+	if err != nil || len(rules) == 0 {
+		return 0, err
+	}
+
+	entities, err := srv.repository.GetEntitiesWithoutProject(user)
+	if err != nil {
+		return 0, err
+	}
+
+	entitiesByProject := make(map[string][]string)
+	projects := make([]string, 0) // keeps updates in a deterministic order
+	for _, entity := range entities {
+		if project, ok := models.ResolveProject(rules, entity); ok {
+			if _, seen := entitiesByProject[project]; !seen {
+				projects = append(projects, project)
+			}
+			entitiesByProject[project] = append(entitiesByProject[project], entity)
+		}
+	}
+
+	var updated int64
+	for _, project := range projects {
+		n, err := srv.repository.SetProjectWhereMissing(user, entitiesByProject[project], project)
+		updated += n
+		if err != nil {
+			return updated, err
+		}
+		srv.updateEntityUserCache(models.SummaryProject, project, user.ID)
+	}
+	return updated, nil
 }
 
 func (srv *HeartbeatService) Count(approximate bool) (int64, error) {

@@ -34,6 +34,7 @@ type SettingsHandlerTestSuite struct {
 	AggregationService     *mocks.AggregationServiceMock
 	LanguageMappingService *mocks.LanguageMappingServiceMock
 	ProjectLabelService    *mocks.ProjectLabelServiceMock
+	ProjectRuleService     *mocks.ProjectRuleServiceMock
 	KeyValueService        *mocks.KeyValueServiceMock
 	MailService            *mocks.MailServiceMock
 	ApiKeyService          *mocks.MockApiKeyService
@@ -57,6 +58,7 @@ func (suite *SettingsHandlerTestSuite) BeforeTest(suiteName, testName string) {
 	suite.AggregationService = new(mocks.AggregationServiceMock)
 	suite.LanguageMappingService = new(mocks.LanguageMappingServiceMock)
 	suite.ProjectLabelService = new(mocks.ProjectLabelServiceMock)
+	suite.ProjectRuleService = new(mocks.ProjectRuleServiceMock)
 	suite.KeyValueService = new(mocks.KeyValueServiceMock)
 	suite.MailService = new(mocks.MailServiceMock)
 	suite.ApiKeyService = new(mocks.MockApiKeyService)
@@ -71,6 +73,7 @@ func (suite *SettingsHandlerTestSuite) BeforeTest(suiteName, testName string) {
 		suite.AggregationService,
 		suite.LanguageMappingService,
 		suite.ProjectLabelService,
+		suite.ProjectRuleService,
 		suite.KeyValueService,
 		suite.MailService,
 		suite.ApiKeyService,
@@ -237,4 +240,45 @@ func (suite *SettingsHandlerTestSuite) TestWakatimeImportStart() {
 			suite.True(from.Equal(tc.want))
 		})
 	}
+}
+
+func (suite *SettingsHandlerTestSuite) projectRuleRequest(userId string, form url.Values) *http.Request {
+	sharedData := config.NewSharedData()
+	sharedData.Set(config.MiddlewareKeyPrincipal, &models.User{ID: userId})
+	ctx := context.WithValue(context.Background(), config.KeySharedData, sharedData)
+	req := httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader(form.Encode())).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return req
+}
+
+func (suite *SettingsHandlerTestSuite) TestSettingsHandler_ActionAddProjectRule() {
+	rule := &models.ProjectRule{UserID: "test_user", Pattern: `^rollcall\.opsio\.space$`, Project: "rollcall"}
+	suite.ProjectRuleService.On("Create", rule).Return(rule, nil).Once()
+	suite.HeartbeatService.On("ApplyProjectRules", mock.MatchedBy(func(u *models.User) bool { return u.ID == "test_user" })).Return(int64(0), nil).Once()
+
+	req := suite.projectRuleRequest("test_user", url.Values{"pattern": {`^rollcall\.opsio\.space$`}, "project": {" rollcall "}})
+	result := suite.Sut.actionAddProjectRule(httptest.NewRecorder(), req)
+
+	suite.Equal(http.StatusOK, result.code, result.error)
+	suite.Contains(result.success, "no existing heartbeats matched")
+	suite.ProjectRuleService.AssertExpectations(suite.T())
+	suite.HeartbeatService.AssertExpectations(suite.T())
+}
+
+func (suite *SettingsHandlerTestSuite) TestSettingsHandler_ActionAddProjectRule_Invalid() {
+	req := suite.projectRuleRequest("test_user", url.Values{"pattern": {"(unclosed"}, "project": {"rollcall"}})
+	result := suite.Sut.actionAddProjectRule(httptest.NewRecorder(), req)
+
+	suite.Equal(http.StatusBadRequest, result.code)
+	suite.ProjectRuleService.AssertNotCalled(suite.T(), "Create", mock.Anything)
+}
+
+func (suite *SettingsHandlerTestSuite) TestSettingsHandler_ActionDeleteProjectRule_OtherUser() {
+	suite.ProjectRuleService.On("GetById", uint(7)).Return(&models.ProjectRule{ID: 7, UserID: "someone_else"}, nil).Once()
+
+	req := suite.projectRuleRequest("test_user", url.Values{"rule_id": {"7"}})
+	result := suite.Sut.actionDeleteProjectRule(httptest.NewRecorder(), req)
+
+	suite.Equal(http.StatusForbidden, result.code)
+	suite.ProjectRuleService.AssertNotCalled(suite.T(), "Delete", mock.Anything)
 }
