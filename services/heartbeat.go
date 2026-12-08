@@ -351,6 +351,10 @@ func (srv *HeartbeatService) GetAILineChangesByModel(from, to time.Time, user *m
 	return srv.repository.GetAILineChangesByModel(from, to, user)
 }
 
+func (srv *HeartbeatService) GetProjectAIActivity(from, to time.Time, user *models.User) ([]models.ProjectAIActivity, error) {
+	return srv.repository.GetProjectAIActivity(from, to, user)
+}
+
 func (srv *HeartbeatService) GetAICodingStats(from, to time.Time, user *models.User, filters *models.Filters) (models.AICodingStats, error) {
 	if filters == nil {
 		return srv.repository.GetAICodingStats(from, to, user, nil)

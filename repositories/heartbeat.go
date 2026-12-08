@@ -140,7 +140,7 @@ func (r *HeartbeatRepository) StreamWithin(from, to time.Time, user *models.User
 // in time order. Iteration stops at the first read error, which is yielded.
 func (r *HeartbeatRepository) StreamAIActivity(ctx context.Context, from, to time.Time, user *models.User) iter.Seq2[*models.Heartbeat, error] {
 	query := r.buildTimeFilteredQuery(user.ID, from, to).
-		Select("user_id, time, type, entity, project, category, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length, human_follow_up").
+		Select("user_id, time, type, entity, project, category, editor, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length, human_follow_up").
 		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ? OR human_follow_up IS NOT NULL)", models.HeartbeatCategoryCodeReviewing)
 	return scanRowsSeq[models.Heartbeat](ctx, r.db, query)
 }
@@ -274,6 +274,37 @@ func (r *HeartbeatRepository) GetAILineChangesByModel(from, to time.Time, user *
 		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports
 	`).Group("TRIM(COALESCE(ai_model, ''))").Scan(&changes).Error
 	return changes, err
+}
+
+// GetProjectAIActivity sums AI telemetry per stored project, AI session, AI model and editor in the
+// database, so callers get a row per session rather than every heartbeat. Code reviews and human follow-ups
+// keep their telemetry but are left out of sessions, as in the AI report.
+func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *models.User) ([]models.ProjectAIActivity, error) {
+	var activity []models.ProjectAIActivity
+	// GROUP BY takes no bind parameters, so the constant category is inlined in both clauses.
+	session := "CASE WHEN COALESCE(category, '') <> '" + models.HeartbeatCategoryCodeReviewing + "' AND human_follow_up IS NULL THEN COALESCE(ai_session, '') ELSE '' END"
+	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
+	err := q.
+		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '')").
+		Select(`
+		COALESCE(project, '') AS project,
+		` + session + ` AS ai_session,
+		TRIM(COALESCE(ai_model, '')) AS ai_model,
+		TRIM(COALESCE(editor, '')) AS editor,
+		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
+		COALESCE(SUM(ABS(ai_line_changes)), 0) AS ai_line_churn,
+		COALESCE(SUM(human_line_changes), 0) AS human_line_changes,
+		COALESCE(SUM(ABS(human_line_changes)), 0) AS human_line_churn,
+		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports,
+		COALESCE(SUM(ai_input_tokens), 0) AS ai_input_tokens,
+		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
+		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens,
+		COUNT(CASE WHEN a_iprompt_length > 0 THEN 1 END) AS prompts,
+		COALESCE(SUM(CASE WHEN a_iprompt_length > 0 THEN a_iprompt_length ELSE 0 END), 0) AS prompt_chars
+	`).
+		Group("COALESCE(project, ''), " + session + ", TRIM(COALESCE(ai_model, '')), TRIM(COALESCE(editor, ''))").
+		Scan(&activity).Error
+	return activity, err
 }
 
 func (r *HeartbeatRepository) StreamWithinByFilters(from, to time.Time, user *models.User, filterMap map[string][]string) (chan *models.Heartbeat, error) {

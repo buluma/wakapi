@@ -63,7 +63,8 @@ func (r AIReport) AveragePromptLength() int64 {
 	return (r.PromptChars + r.PromptCount/2) / r.PromptCount
 }
 
-// NewAIReport builds the report from heartbeats. It returns the first read error instead of a
+// NewAIReport builds the report from heartbeats, leaving out those of other AI families than Claude
+// and GPT (see CountsAsAIUsage). It returns the first read error instead of a
 // report built from part of the range.
 func NewAIReport(from, to time.Time, heartbeats iter.Seq2[*Heartbeat, error]) (AIReport, error) {
 	report := AIReport{
@@ -85,6 +86,9 @@ func NewAIReport(from, to time.Time, heartbeats iter.Seq2[*Heartbeat, error]) (A
 	for hb, err := range heartbeats {
 		if err != nil {
 			return AIReport{}, err
+		}
+		if !hb.CountsAsAIUsage() {
+			continue
 		}
 		isReview := hb.Category == HeartbeatCategoryCodeReviewing
 		session := projectSession{project: hb.Project, id: hb.AISession}

@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -355,6 +357,72 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityExplicitFollowUp(
 	}
 	suite.Equal(1, absent)
 	suite.Equal(map[string]*bool{"file.go": &no, "second.go": &yes}, outcomes)
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
+	from := suite.TestStartTime.Add(312 * time.Hour)
+	to := from.Add(time.Hour)
+	yes := true
+	var stored []*models.Heartbeat
+	record := func(offset time.Duration, project, category, session string, hb models.Heartbeat) {
+		at := models.CustomTime(from.Add(offset))
+		hb.UserID, hb.Project, hb.Category, hb.AISession = suite.TestUser.ID, project, category, session
+		hb.Entity, hb.Time, hb.CreatedAt = fmt.Sprintf("entity-%d", len(stored)), at, at
+		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
+		stored = append(stored, &hb)
+	}
+	record(0, "app", "ai coding", "s1", models.Heartbeat{AILineChanges: 10, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9, AIPromptLength: 120})
+	record(time.Minute, "app", "ai coding", "s1", models.Heartbeat{AILineChanges: -4, AIPromptLength: 30})
+	record(2*time.Minute, "app", "ai coding", "s2", models.Heartbeat{AIOutputTokens: 5, AIPromptLength: 8})
+	record(3*time.Minute, "app", "coding", "", models.Heartbeat{HumanLineChanges: 3})
+	record(4*time.Minute, "app", "coding", "", models.Heartbeat{HumanLineChanges: -3})
+	record(5*time.Minute, "app", "code reviewing", "s1", models.Heartbeat{AIInputTokens: 7})
+	record(6*time.Minute, "app", "coding", "s1", models.Heartbeat{HumanFollowUp: &yes})
+	record(7*time.Minute, "tokens-only", "ai coding", "s3", models.Heartbeat{AIInputTokens: 50, AIPromptLength: 15})
+	record(8*time.Minute, "", "ai coding", "s4", models.Heartbeat{AIInputTokens: 11, AIPromptLength: 4})
+	record(9*time.Minute, "plain", "coding", "", models.Heartbeat{})
+	record(10*time.Minute, "app", "ai coding", "g1", models.Heartbeat{Editor: "Gemini", AILineChanges: 40, AIInputTokens: 900, AIPromptLength: 60})
+	record(time.Hour, "app", "ai coding", "late", models.Heartbeat{AIInputTokens: 1000, AIPromptLength: 99})
+
+	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser)
+	suite.Require().NoError(err)
+	suite.ElementsMatch([]models.ProjectAIActivity{
+		{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AILineChanges: 6, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9}, AILineChurn: 14, Prompts: 2, PromptChars: 150},
+		{Project: "app", AISession: "s2", AICodingStats: models.AICodingStats{AIOutputTokens: 5}, Prompts: 1, PromptChars: 8},
+		{Project: "app", AICodingStats: models.AICodingStats{HumanReports: 2, AIInputTokens: 7}, HumanLineChurn: 6},
+		{Project: "tokens-only", AISession: "s3", AICodingStats: models.AICodingStats{AIInputTokens: 50}, Prompts: 1, PromptChars: 15},
+		{Project: "", AISession: "s4", AICodingStats: models.AICodingStats{AIInputTokens: 11}, Prompts: 1, PromptChars: 4},
+		{Project: "app", AISession: "g1", Editor: "Gemini", AICodingStats: models.AICodingStats{AILineChanges: 40, AIInputTokens: 900}, AILineChurn: 40, Prompts: 1, PromptChars: 60},
+	}, activity)
+
+	// The rollup totals match the AI report built from the same heartbeats, which both leave Gemini out.
+	rollups := models.NewProjectRollups(nil, activity, func(project string) string { return project })
+	var totals models.ProjectRollup
+	for _, rollup := range append(slices.Collect(maps.Values(rollups.Projects)), &rollups.Unattributed) {
+		totals.AICodingStats = models.AICodingStats{
+			AILineChanges:       totals.AILineChanges + rollup.AILineChanges,
+			HumanLineChanges:    totals.HumanLineChanges + rollup.HumanLineChanges,
+			HumanReports:        totals.HumanReports + rollup.HumanReports,
+			AIInputTokens:       totals.AIInputTokens + rollup.AIInputTokens,
+			AICachedInputTokens: totals.AICachedInputTokens + rollup.AICachedInputTokens,
+			AIOutputTokens:      totals.AIOutputTokens + rollup.AIOutputTokens,
+		}
+		totals.Prompts += rollup.Prompts
+		totals.PromptChars += rollup.PromptChars
+	}
+	inRange := func(yield func(*models.Heartbeat, error) bool) {
+		for _, hb := range stored[:len(stored)-1] {
+			if !yield(hb, nil) {
+				return
+			}
+		}
+	}
+	report, err := models.NewAIReport(from, to, inRange)
+	suite.Require().NoError(err)
+	suite.Equal(report.AICodingStats, totals.AICodingStats)
+	suite.Equal(report.PromptCount, totals.Prompts)
+	suite.Equal(report.PromptChars, totals.PromptChars)
+	suite.Equal(report.SessionCount, rollups.Get("app").SessionCount()+rollups.Get("tokens-only").SessionCount()+rollups.Unattributed.SessionCount())
 }
 
 func (suite *HeartbeatRepositoryTestSuite) collectAIActivity(repo *HeartbeatRepository, from, to time.Time) []*models.Heartbeat {

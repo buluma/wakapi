@@ -20,6 +20,12 @@ func (m *HeartbeatServiceMock) GetAILineChangesByModel(from, to time.Time, user 
 	return changes, args.Error(1)
 }
 
+func (m *HeartbeatServiceMock) GetProjectAIActivity(from, to time.Time, user *models.User) ([]models.ProjectAIActivity, error) {
+	args := m.Called(from, to, user)
+	activity, _ := args.Get(0).([]models.ProjectAIActivity)
+	return activity, args.Error(1)
+}
+
 func (m *HeartbeatServiceMock) GetAICodingStats(from, to time.Time, user *models.User, filters *models.Filters) (models.AICodingStats, error) {
 	args := m.Called(from, to, user, filters)
 	return args.Get(0).(models.AICodingStats), args.Error(1)

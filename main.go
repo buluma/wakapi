@@ -88,6 +88,7 @@ var (
 	keyValueService        services.IKeyValueService
 	reportService          services.IReportService
 	aiReportService        services.IAIReportService
+	projectRollupService   services.IProjectRollupService
 	activityService        services.IActivityService
 	diagnosticsService     services.IDiagnosticsService
 	housekeepingService    services.IHousekeepingService
@@ -203,6 +204,7 @@ func main() {
 	aggregationService = services.NewAggregationService(userService, summaryService, heartbeatService, durationService)
 	reportService = services.NewReportService(summaryService, userService, mailService)
 	aiReportService = services.NewAIReportService(heartbeatService, durationService, aliasService)
+	projectRollupService = services.NewProjectRollupService(heartbeatService, summaryService, aliasService)
 	activityService = services.NewActivityService(summaryService)
 	diagnosticsService = services.NewDiagnosticsService(diagnosticsRepository)
 	housekeepingService = services.NewHousekeepingService(userService, heartbeatService, durationService, projectService, summaryService, aliasRepository) // can pass any repo here
@@ -254,7 +256,7 @@ func main() {
 	summaryHandler := routes.NewSummaryHandler(summaryService, userService, heartbeatService, durationService, aliasService, aiReportService)
 	settingsHandler := routes.NewSettingsHandler(userService, heartbeatService, durationService, summaryService, aliasService, aggregationService, languageMappingService, projectLabelService, projectRuleService, keyValueService, mailService, apiKeyService, webAuthnService)
 	subscriptionHandler := routes.NewSubscriptionHandler(userService, mailService, keyValueService)
-	projectsHandler := routes.NewProjectsHandler(userService, heartbeatService, projectService)
+	projectsHandler := routes.NewProjectsHandler(userService, heartbeatService, projectService, projectRollupService)
 	homeHandler := routes.NewHomeHandler(userService, keyValueService)
 	loginHandler := routes.NewLoginHandler(userService, mailService, keyValueService, webAuthnService)
 	imprintHandler := routes.NewImprintHandler(keyValueService)

@@ -107,6 +107,28 @@ func TestAIReportReviewAttribution(t *testing.T) {
 }
 
 // heartbeatSeq adapts a test channel to the error-returning sequence NewAIReport reads.
+func TestAIReportCountsOnlyClaudeAndGPT(t *testing.T) {
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 1)
+	at := CustomTime(from.Add(time.Hour))
+	heartbeats := make(chan *Heartbeat, 5)
+	heartbeats <- &Heartbeat{Time: at, Project: "app", AIModel: "Opus", AISession: "kept", AILineChanges: 5, AIInputTokens: 10, AIPromptLength: 40}
+	heartbeats <- &Heartbeat{Time: at, Project: "app", Editor: "Zed", HumanLineChanges: 2}
+	heartbeats <- &Heartbeat{Time: at, Project: "app", Editor: "Gemini", AISession: "gemini", AILineChanges: 50, AIInputTokens: 900, AIPromptLength: 80}
+	heartbeats <- &Heartbeat{Time: at, Project: "app", AIModel: "deepseek-4-flash-free", AISession: "deepseek", AIOutputTokens: 70, AIPromptLength: 9}
+	heartbeats <- &Heartbeat{Time: at, Project: "app", Editor: "Qwen-code-cli", Category: HeartbeatCategoryCodeReviewing, AISession: "qwen"}
+	close(heartbeats)
+
+	report, err := NewAIReport(from, to, heartbeatSeq(heartbeats))
+	require.NoError(t, err)
+	assert.Equal(t, AICodingStats{AILineChanges: 5, HumanLineChanges: 2, HumanReports: 1, AIInputTokens: 10}, report.AICodingStats)
+	assert.Equal(t, int64(1), report.PromptCount)
+	assert.Equal(t, 1, report.SessionCount)
+	assert.Empty(t, report.ReviewHeartbeats)
+	require.Len(t, report.Models, 1)
+	assert.Equal(t, "Opus", report.Models[0].Name)
+}
+
 func heartbeatSeq(heartbeats <-chan *Heartbeat) iter.Seq2[*Heartbeat, error] {
 	return func(yield func(*Heartbeat, error) bool) {
 		for hb := range heartbeats {

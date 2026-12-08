@@ -42,6 +42,10 @@ type IProjectService interface {
 	GetUserProjectStats(*models.User, time.Time, time.Time, string, *utils.PageParams, bool) ([]*models.ProjectStats, error)
 }
 
+type IProjectRollupService interface {
+	Get(time.Time, time.Time, *models.User, []string) (*models.ProjectRollups, error)
+}
+
 type IHeartbeatService interface {
 	Insert(*models.Heartbeat) error
 	InsertBatch([]*models.Heartbeat) error
@@ -53,6 +57,7 @@ type IHeartbeatService interface {
 	GetAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) ([]*models.Heartbeat, error)
 	GetAICodingStats(time.Time, time.Time, *models.User, *models.Filters) (models.AICodingStats, error)
 	GetAILineChangesByModel(time.Time, time.Time, *models.User) ([]models.AILineChangesByModel, error)
+	GetProjectAIActivity(time.Time, time.Time, *models.User) ([]models.ProjectAIActivity, error)
 	GetFirstAll() ([]*models.TimeByUser, error)
 	GetLastAll() ([]*models.TimeByUser, error)
 	GetRangeByUser(*models.User) (*models.RangeByUser, error)

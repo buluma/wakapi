@@ -36,8 +36,8 @@
         <ul class="projects-gallery">
             {{ range $project := .Projects }}
             <li class="projects-item">
-                <a href="{{ $.ProjectLink $project.Project }}" class="project-card">
-                    <h2 class="project-card-name">{{ $project.Project }}</h2>
+                <article class="project-card">
+                    <h2 class="project-card-name"><a href="{{ $.ProjectLink $project.Project }}">{{ $project.Project }}</a></h2>
                     {{ if $project.TopLanguage }}
                     <span class="project-card-language">
                         {{ if $.LangIcon $project.TopLanguage }}
@@ -52,13 +52,26 @@
                         First seen <time data-project-date="first" datetime="{{ $first.Format "2006-01-02T15:04:05Z07:00" }}">{{ $first.Format "2 Jan 2006" }}</time><br>
                         Last activity <time data-project-date="last" datetime="{{ $last.Format "2006-01-02T15:04:05Z07:00" }}">{{ $last.Format "2 Jan 2006, 15:04 MST" }}</time>
                     </span>
+                    {{ with $.Rollup $project.Project }}
+                    <p class="project-card-time"><span>Project time <span class="project-rollup-hint">incl. agent activity</span></span> <strong>{{ duration .Time }}</strong></p>
+                    {{ template "project-rollup.tpl.html" . }}
+                    {{ end }}
                     <span class="project-card-count">{{ comma $project.Count "" }} {{ if eq $project.Count 1 }}heartbeat{{ else }}heartbeats{{ end }}</span>
                     <meter class="project-card-meter" min="0" max="{{ $maxCount }}" value="{{ $project.Count }}" aria-hidden="true"></meter>
-                </a>
+                </article>
             </li>
             {{ end }}
         </ul>
-        <p class="projects-legend">Sorted by last activity. Bars compare heartbeat counts on this page.</p>
+        <p class="projects-legend">Sorted by last activity. Bars compare heartbeat counts on this page. Project time includes time with AI agents; AI figures count Claude and GPT usage only.</p>
+        {{ if .RollupUnavailable }}
+        <p class="projects-legend" role="status">Project time and AI activity are temporarily unavailable.</p>
+        {{ else if .Rollups }}{{ with .Rollups.Unattributed }}{{ if .HasAIActivity }}
+        <section class="projects-unattributed" aria-labelledby="projects-unattributed-heading">
+            <h2 id="projects-unattributed-heading" class="project-card-name">AI activity without a project</h2>
+            <p class="projects-legend">Agent usage in this date range that was not sent with a project, across all projects.</p>
+            {{ template "project-rollup.tpl.html" . }}
+        </section>
+        {{ end }}{{ end }}{{ end }}
         {{ else }}
         {{ if .Query }}
         <p class="text-sm text-foreground">No projects matching "{{ .Query }}" found.</p>
