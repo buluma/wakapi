@@ -501,7 +501,8 @@
     wakapiData.availableCategoryNames = {{ .AvailableFilters.CategoryNames | json }}
     {{ if .IsProjectDetails }}
     wakapiData.branches = {{ .Branches | json }}
-    wakapiData.entities = {{ .Entities | json }}
+    // only files and sites stored as host names, never raw URLs or window titles
+    wakapiData.entities = {{ .LabelledEntities | json }}
     {{ else }}
     wakapiData.branches = []
     wakapiData.entities = []

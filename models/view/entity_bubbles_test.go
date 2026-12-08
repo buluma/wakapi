@@ -86,3 +86,18 @@ func TestEntityLabel_RelativePaths(t *testing.T) {
 	_, _, ok = entityLabel("/home/me/wakapi/")
 	assert.False(t, ok, "a directory has no file name")
 }
+
+func TestSummaryViewModel_LabelledEntities(t *testing.T) {
+	file := &models.SummaryItem{Type: models.SummaryEntity, Key: "/home/me/app/main.go", Total: 60}
+	site := &models.SummaryItem{Type: models.SummaryEntity, Key: "github.com", Total: 30}
+	vm := SummaryViewModel{Summary: &models.Summary{Entities: models.SummaryItems{
+		file,
+		{Type: models.SummaryEntity, Key: "https://github.com/me/app/pull/1?token=secret", Total: 120},
+		{Type: models.SummaryEntity, Key: "Inbox (3) - someone@example.com - Mail", Total: 90},
+		site,
+		{Type: models.SummaryEntity, Key: "unknown", Total: 10},
+	}}}
+	assert.Equal(t, []*models.SummaryItem{file, site}, vm.LabelledEntities(),
+		"the files chart gets the entities the bubbles may show, in their order, with keys intact for the path tooltip")
+	assert.Empty(t, SummaryViewModel{Summary: &models.Summary{}}.LabelledEntities())
+}

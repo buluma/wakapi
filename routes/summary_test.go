@@ -112,6 +112,10 @@ func TestSummaryProjectDetails(t *testing.T) {
 			for _, unwanted := range tc.unwanted {
 				assert.NotContains(t, body, unwanted)
 			}
+			// Raw URLs and window titles never reach the page, neither the files chart's data nor the bubbles.
+			assert.NotContains(t, body, "pull/1")
+			assert.NotContains(t, body, "example.com")
+			assert.Contains(t, body, `"key":"/home/me/app/routes/summary.go"`, "the files chart still gets file paths")
 			// Raw URLs and window titles never reach the bubbles or their list.
 			if start := strings.Index(body, `id="entity-bubbles-container"`); assert.GreaterOrEqual(t, start, 0) {
 				bubbles := body[start : start+strings.Index(body[start:], "</section>")]

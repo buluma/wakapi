@@ -94,3 +94,15 @@ func NewEntityBubbles(items []*models.SummaryItem, limit int) []EntityBubble {
 	}
 	return bubbles
 }
+
+// LabelledEntities keeps the summary's entities that entityLabel can name safely, in their order. The
+// files chart draws these instead of every raw entity, so URLs and window titles stay off the page.
+func (s SummaryViewModel) LabelledEntities() []*models.SummaryItem {
+	entities := make([]*models.SummaryItem, 0, len(s.Entities))
+	for _, item := range s.Entities {
+		if _, _, ok := entityLabel(item.Key); ok {
+			entities = append(entities, item)
+		}
+	}
+	return entities
+}
