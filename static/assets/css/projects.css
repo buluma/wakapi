@@ -117,6 +117,12 @@
     padding: .25rem 0;
 }
 .project-rollup-details[open] summary { margin-bottom: .35rem; }
+.project-rollup-partial { color: rgb(var(--secondary)); font-size: .75rem; white-space: nowrap; }
+.project-rollup-models, .project-rollup-notes { display: flex; flex-direction: column; gap: .2rem; margin: .5rem 0; font-size: .875rem; }
+.project-rollup-models li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; font-variant-numeric: tabular-nums; }
+.project-rollup-model { overflow-wrap: anywhere; }
+.project-rollup-notes { color: rgb(var(--secondary)); font-size: .75rem; }
+.project-rollup-details > .project-rollup-hint { display: block; margin-top: .35rem; }
 
 .projects-unattributed {
     display: flex;

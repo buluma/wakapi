@@ -55,8 +55,8 @@ func (m *HeartbeatRepositoryMock) GetAILineChangesByModel(from, to time.Time, us
 	return changes, args.Error(1)
 }
 
-func (m *HeartbeatRepositoryMock) GetProjectAIActivity(from, to time.Time, user *models.User, branches []string) ([]models.ProjectAIActivity, error) {
-	args := m.Called(from, to, user, branches)
+func (m *HeartbeatRepositoryMock) GetProjectAIActivity(from, to time.Time, user *models.User, rateChanges []time.Time, branches []string) ([]models.ProjectAIActivity, error) {
+	args := m.Called(from, to, user, rateChanges, branches)
 	activity, _ := args.Get(0).([]models.ProjectAIActivity)
 	return activity, args.Error(1)
 }

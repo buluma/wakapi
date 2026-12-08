@@ -28,6 +28,7 @@ func TestNewProjectRollups(t *testing.T) {
 			{Project: "", AIModel: "deepseek-4-flash-free", AIInputTokens: 77, Prompts: 3},
 		},
 		lowerAlias,
+		nil,
 	)
 
 	app := rollups.Get("app")
@@ -95,7 +96,7 @@ func TestProjectRollup_SessionMetrics(t *testing.T) {
 		{Project: "p", AISession: "d", Prompts: 9, PromptChars: 90},
 		// Prompts outside a session count toward prompt totals but not per-session figures.
 		{Project: "p", Prompts: 2, PromptChars: 160, AIInputTokens: 10},
-	}, lowerAlias)
+	}, lowerAlias, nil)
 	p := rollups.Get("p")
 	require.NotNil(t, p)
 
@@ -112,7 +113,7 @@ func TestProjectRollup_SessionMetrics(t *testing.T) {
 		{Project: "q", AISession: "a", Prompts: 5},
 		{Project: "q", AISession: "b", Prompts: 1},
 		{Project: "q", AISession: "c", Prompts: 3},
-	}, lowerAlias).Get("q")
+	}, lowerAlias, nil).Get("q")
 	assert.Equal(t, Metric{3, true}, odd.MedianPromptsPerSession())
 
 	var empty ProjectRollup

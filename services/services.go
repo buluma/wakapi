@@ -58,7 +58,7 @@ type IHeartbeatService interface {
 	GetAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) ([]*models.Heartbeat, error)
 	GetAICodingStats(time.Time, time.Time, *models.User, *models.Filters) (models.AICodingStats, error)
 	GetAILineChangesByModel(time.Time, time.Time, *models.User) ([]models.AILineChangesByModel, error)
-	GetProjectAIActivity(time.Time, time.Time, *models.User, []string) ([]models.ProjectAIActivity, error)
+	GetProjectAIActivity(time.Time, time.Time, *models.User, []time.Time, []string) ([]models.ProjectAIActivity, error)
 	GetFirstAll() ([]*models.TimeByUser, error)
 	GetLastAll() ([]*models.TimeByUser, error)
 	GetRangeByUser(*models.User) (*models.RangeByUser, error)

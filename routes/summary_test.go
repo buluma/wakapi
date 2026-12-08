@@ -50,10 +50,14 @@ func TestSummaryProjectDetails(t *testing.T) {
 		{Type: models.SummaryEntity, Key: "https://github.com/me/app/pull/1?secret=1", Total: 7200},
 		{Type: models.SummaryEntity, Key: "Inbox - me@example.com", Total: 3600},
 	}
-	rollups := &models.ProjectRollups{Projects: map[string]*models.ProjectRollup{
-		"app": {Project: "app", Time: 90 * time.Minute, AICodingStats: models.AICodingStats{AILineChanges: 30, HumanLineChanges: 10, HumanReports: 1},
-			AILineChurn: 30, HumanLineChurn: 10, Prompts: 4},
-	}}
+	// Built like the service does, so the shared partial gets the estimated cost as well.
+	rollups := models.NewProjectRollups(map[string]time.Duration{"app": 90 * time.Minute}, []models.ProjectAIActivity{
+		{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AILineChanges: 30}, AILineChurn: 30, Prompts: 4},
+		{Project: "app", AICodingStats: models.AICodingStats{HumanLineChanges: 10, HumanReports: 1}, HumanLineChurn: 10},
+		{Project: "app", AISession: "s1", AIModel: "gpt-6.2-sol", RatesAt: from, AICodingStats: models.AICodingStats{AIOutputTokens: 1_000_000}},
+	}, func(project string) string { return project }, models.NewAIRates([]models.AIModelRate{
+		{Model: "gpt-6.2-sol", EffectiveFromMs: from.UnixMilli(), Available: true, Prompt: 2, Completion: 10, CacheRead: 0.1, Multiplier: 1},
+	}))
 
 	for _, tc := range []struct {
 		name     string
@@ -64,7 +68,7 @@ func TestSummaryProjectDetails(t *testing.T) {
 		unwanted []string
 	}{
 		{name: "AI summary and entity bubbles", query: "project=app", rollup: &projectRollupServiceStub{rollups: rollups},
-			want: []string{`id="project-ai-summary"`, "1 hrs 30 mins", "75%", "Prompt and token details",
+			want: []string{`id="project-ai-summary"`, "1 hrs 30 mins", "75%", "Prompt and token details", "Estimated AI cost", "$10.00", "Cost estimate details",
 				`href="ai?end=2025-01-01&amp;project=app&amp;range=custom&amp;start=2025-01-01"`,
 				`id="entity-bubbles-container"`, `aria-label="summary.go, 1h 30m 00s"`, `title="/home/me/app/routes/summary.go · 1h 30m 00s"`,
 				`<time datetime="PT600S">0h 10m 00s</time>`, `--bubble-size: 1`},
