@@ -373,6 +373,30 @@ func TestSummaryParams_IsProjectDetails(t *testing.T) {
 		}
 		assert.False(t, sut.IsProjectDetails())
 	})
+
+	t.Run("single project on branches", func(t *testing.T) {
+		sut := &SummaryParams{
+			Filters: &Filters{Project: []string{"wakapi"}, Branch: []string{"main", "dev"}},
+		}
+		assert.True(t, sut.IsProjectDetails(), "branches narrow down a project's details")
+		assert.Equal(t, "wakapi", sut.GetProjectFilter())
+		assert.Equal(t, []string{"main", "dev"}, sut.GetBranchFilter())
+	})
+
+	t.Run("project, branch and language", func(t *testing.T) {
+		sut := &SummaryParams{
+			Filters: &Filters{Project: []string{"wakapi"}, Branch: []string{"main"}, Language: []string{"Go"}},
+		}
+		assert.False(t, sut.IsProjectDetails())
+	})
+
+	t.Run("branch without project", func(t *testing.T) {
+		sut := &SummaryParams{
+			Filters: &Filters{Branch: []string{"main"}},
+		}
+		assert.False(t, sut.IsProjectDetails())
+		assert.Nil(t, sut.GetBranchFilter())
+	})
 }
 
 func TestSummary_MaxKnownByToString(t *testing.T) {

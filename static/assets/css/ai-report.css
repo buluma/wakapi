@@ -15,6 +15,16 @@
     margin-bottom: var(--report-gap);
 }
 
+.ai-report-filter {
+    margin-top: .35rem;
+    color: rgb(var(--secondary));
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+}
+.ai-report-filter strong { color: rgb(var(--foreground)); font-weight: 600; }
+.ai-report-filter a { color: var(--report-green); }
+.ai-report-filter a:focus-visible { outline: 2px solid var(--report-green); outline-offset: 2px; }
+
 .ai-report-sections,
 .ai-chart-grid,
 .ai-rank-grid,

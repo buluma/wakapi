@@ -80,7 +80,7 @@ func TestAIReportCodeReviewsUseSelectedRange(t *testing.T) {
 			heartbeatService.On("StreamAIActivity", mock.Anything, from, to, user).Return(aiActivity(stream, nil)).Once()
 
 			handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService,
-				services.NewAIReportService(heartbeatService, durationService, aliasService))
+				services.NewAIReportService(heartbeatService, durationService, aliasService), nil)
 			httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				middlewares.SetPrincipal(r, user)
 				handler.GetAIReport(w, r)
@@ -135,7 +135,7 @@ func TestAIReportShowsErrorWhenActivityStreamFails(t *testing.T) {
 
 	durationService, aliasService := new(mocks.DurationServiceMock), new(mocks.AliasServiceMock)
 	handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService,
-		services.NewAIReportService(heartbeatService, durationService, aliasService))
+		services.NewAIReportService(heartbeatService, durationService, aliasService), nil)
 	httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		middlewares.SetPrincipal(r, user)
 		handler.GetAIReport(w, r)
@@ -149,4 +149,43 @@ func TestAIReportShowsErrorWhenActivityStreamFails(t *testing.T) {
 	require.NotContains(t, body, "Recorded code review", "a failed read must not render the report sections")
 	require.NotContains(t, body, "partial-repo", "a failed read must not render partial results")
 	heartbeatService.AssertExpectations(t)
+}
+
+func TestAIReportFiltersByProject(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	config.Set(config.Empty())
+	Init()
+
+	user := &models.User{ID: "reviewer", Location: "UTC"}
+	from := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 1)
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	durationService, aliasService := new(mocks.DurationServiceMock), new(mocks.AliasServiceMock)
+	heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(from)}, nil).Once()
+	heartbeatService.On("StreamAIActivity", mock.Anything, from, to, user).Return(aiActivity([]*models.Heartbeat{
+		{Project: "app", Category: models.HeartbeatCategoryAiCoding, Editor: "Claude Code", AIModel: "claude-opus-5-5", AISession: "s1", AIInputTokens: 1234, Time: models.CustomTime(from)},
+		{Project: "other", Category: models.HeartbeatCategoryAiCoding, Editor: "Claude Code", AIModel: "claude-opus-5-5", AISession: "s2", AIInputTokens: 98765, Time: models.CustomTime(from)},
+	}, nil)).Once()
+	aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "app").Return("App & Co", nil)
+	aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "other").Return("other", nil)
+
+	handler := NewSummaryHandler(nil, nil, heartbeatService, durationService, aliasService,
+		services.NewAIReportService(heartbeatService, durationService, aliasService), nil)
+	httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		middlewares.SetPrincipal(r, user)
+		handler.GetAIReport(w, r)
+	}))
+	response := httptest.NewRecorder()
+	httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/ai?range=custom&start=2025-01-01&end=2025-01-01&project=App+%26+Co", nil))
+
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	require.Contains(t, body, "1,234", "the project's tokens are shown")
+	require.NotContains(t, body, "98,765", "other projects' tokens are left out")
+	require.Contains(t, body, "App &amp; Co")
+	require.Contains(t, body, `href="ai?end=2025-01-01&amp;range=custom&amp;start=2025-01-01"`, "the filter can be cleared, keeping the dates")
 }

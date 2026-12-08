@@ -351,8 +351,8 @@ func (srv *HeartbeatService) GetAILineChangesByModel(from, to time.Time, user *m
 	return srv.repository.GetAILineChangesByModel(from, to, user)
 }
 
-func (srv *HeartbeatService) GetProjectAIActivity(from, to time.Time, user *models.User, rateChanges []time.Time) ([]models.ProjectAIActivity, error) {
-	return srv.repository.GetProjectAIActivity(from, to, user, rateChanges)
+func (srv *HeartbeatService) GetProjectAIActivity(from, to time.Time, user *models.User, rateChanges []time.Time, branches []string) ([]models.ProjectAIActivity, error) {
+	return srv.repository.GetProjectAIActivity(from, to, user, rateChanges, branches)
 }
 
 func (srv *HeartbeatService) GetAICodingStats(from, to time.Time, user *models.User, filters *models.Filters) (models.AICodingStats, error) {

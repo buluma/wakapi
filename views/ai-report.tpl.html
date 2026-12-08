@@ -7,7 +7,12 @@
 {{ template "alerts.tpl.html" . }}
 <main id="ai-report" class="grow mt-12">
     <div class="ai-report-header">
-        <h1 class="h1">AI Overview</h1>
+        <div>
+            <h1 class="h1">AI Overview</h1>
+            {{ if .Project }}
+            <p class="ai-report-filter">Project <strong>{{ .Project }}</strong> · <a href="{{ .ClearProjectLink }}">Show all projects</a></p>
+            {{ end }}
+        </div>
         {{ template "report-date-picker.tpl.html" .DatePicker }}
     </div>
 

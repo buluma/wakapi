@@ -8,6 +8,10 @@
 <script type="module" src="assets/js/components/summary.js?v={{ getCacheBuster }}"></script>
 
 <body class="relative bg-background text-foreground p-4 pt-10 flex flex-col min-h-screen max-w-screen-xl mx-auto">
+{{ if .IsProjectDetails }}
+<link rel="stylesheet" href="assets/css/projects.css?v={{ getCacheBuster }}">
+<link rel="stylesheet" href="assets/css/project-detail.css?v={{ getCacheBuster }}">
+{{ end }}
 
 {{ template "menu-main.tpl.html" . }}
 
@@ -113,6 +117,9 @@
             Project "{{ .GetProjectFilter }}"
             {{ end }}
         </h1>
+        {{ with .GetBranchFilter }}
+        <p class="project-detail-filter">{{ if eq (len .) 1 }}Branch{{ else }}Branches{{ end }} <strong>{{ join . ", " }}</strong> · <a href="{{ $.ClearBranchLink }}">All branches</a></p>
+        {{ end }}
         <div class="flex space-x-4 items-center">
             <h4 class="font-semibold text-lg text-muted">{{ .TotalTime | duration }}</h4>
             <div v-cloak v-show="currentInterval">
@@ -122,6 +129,21 @@
         </div>
         {{ end }}
 
+        {{ if or .ProjectRollup .ProjectRollupUnavailable }}
+        <section id="project-ai-summary" class="w-full p-4 px-6 mb-4 bg-card text-foreground rounded-md shadow no-break" aria-labelledby="project-ai-heading">
+            <div class="flex justify-between items-center mb-4">
+                <h2 id="project-ai-heading" class="font-semibold text-lg">AI Summary</h2>
+                <a class="text-sm text-accent font-semibold" href="{{ .AIReportLink }}">Open in AI dashboard →</a>
+            </div>
+            {{ with .ProjectRollup }}
+            <p class="project-card-time"><span>Project time <span class="project-rollup-hint">incl. agent activity</span></span> <strong>{{ duration .Time }}</strong></p>
+            {{ template "project-rollup.tpl.html" . }}
+            <p class="project-detail-legend">Same figures as on the Projects page for these dates. AI figures count Claude and GPT usage only.</p>
+            {{ else }}
+            <p class="text-sm text-muted" role="status">Project time and AI activity are temporarily unavailable.</p>
+            {{ end }}
+        </section>
+        {{ else }}
         <section class="w-full p-4 px-6 mb-4 bg-card text-foreground rounded-md shadow no-break" aria-labelledby="ai-coding-heading">
             <div class="flex justify-between items-center mb-4">
                 <h2 id="ai-coding-heading" class="font-semibold text-lg">AI Coding</h2>
@@ -155,6 +177,7 @@
             <p class="text-sm text-muted">AI coding data is temporarily unavailable.</p>
             {{ end }}
         </section>
+        {{ end }}
 
         <div class="grid gap-2 grid-cols-1 md:grid-cols-3 w-full mt-4">
             <!-- Projects -->
@@ -300,6 +323,40 @@
                 </div>
             </div>
 
+            {{ if .IsProjectDetails }}
+            <!-- Entity bubbles -->
+            <section class="row-span-1 col-span-1 md:col-span-3 p-4 px-6 pb-10 bg-card text-foreground rounded-md shadow flex flex-col w-full no-break" id="entity-bubbles-container" aria-labelledby="entity-bubbles-heading">
+                <h2 id="entity-bubbles-heading" class="font-semibold text-lg">Top files and sites</h2>
+                {{ if .EntityBubbles }}
+                <p class="project-detail-legend">Bubble area shows time spent. Select a bubble to find it in the list. Sites are only shown by their host name.</p>
+                <div class="entity-bubbles-layout">
+                    <ul class="entity-bubbles" aria-label="Top files and sites, sized by time">
+                        {{ range .EntityBubbles }}
+                        <li style="--bubble-size: {{ .Size }}">
+                            <button type="button" class="entity-bubble" data-entity-rank="{{ .Rank }}" aria-pressed="false" aria-label="{{ .Label }}, {{ .ExactDuration }}" title="{{ if .Path }}{{ .Path }}{{ else }}{{ .Label }}{{ end }} · {{ .ExactDuration }}">
+                                <span class="entity-bubble-label" aria-hidden="true">{{ .Label }}</span>
+                            </button>
+                        </li>
+                        {{ end }}
+                    </ul>
+                    <ol class="entity-ranking" aria-label="Top files and sites by time">
+                        {{ range .EntityBubbles }}
+                        <li id="entity-rank-{{ .Rank }}">
+                            <span class="entity-ranking-name">
+                                <span class="entity-ranking-label">{{ .Label }}</span>
+                                {{ if .Path }}<span class="entity-ranking-path" title="{{ .Path }}">{{ .Path }}</span>{{ end }}
+                            </span>
+                            <time datetime="{{ .ISODuration }}">{{ .ExactDuration }}</time>
+                        </li>
+                        {{ end }}
+                    </ol>
+                </div>
+                {{ else }}
+                <p class="project-detail-legend">No files or sites to show for this selection.</p>
+                {{ end }}
+            </section>
+            {{ end }}
+
             <!-- Categories -->
             <div class="row-span-1 col-span-1 md:col-span-3 md:row-span-3 p-4 px-6 pb-10 bg-card text-foreground rounded-md shadow flex flex-col w-full no-break {{ if .IsProjectDetails }} hidden {{ end }}" id="category-container" style="max-height: 224px; margin-top: -8px;">
                 <div class="flex justify-between">
@@ -444,7 +501,8 @@
     wakapiData.availableCategoryNames = {{ .AvailableFilters.CategoryNames | json }}
     {{ if .IsProjectDetails }}
     wakapiData.branches = {{ .Branches | json }}
-    wakapiData.entities = {{ .Entities | json }}
+    // only files and sites stored as host names, never raw URLs or window titles
+    wakapiData.entities = {{ .LabelledEntities | json }}
     {{ else }}
     wakapiData.branches = []
     wakapiData.entities = []
@@ -454,6 +512,23 @@
 <script src="assets/vendor/chartjs-plugin-zoom.min.js"></script>
 <script src="assets/js/summary.js?v={{ getCacheBuster }}"></script>
 <script src="assets/js/summaryColors.js?v={{ getCacheBuster }}"></script>
+{{ if .EntityBubbles }}
+<script>
+    // Selecting a bubble highlights its row in the ranked list, which holds the full path and exact time.
+    document.querySelectorAll('#entity-bubbles-container .entity-bubble').forEach(bubble => {
+        bubble.addEventListener('click', () => {
+            const selected = bubble.getAttribute('aria-pressed') !== 'true'
+            document.querySelectorAll('#entity-bubbles-container [aria-pressed="true"]').forEach(b => b.setAttribute('aria-pressed', 'false'))
+            document.querySelectorAll('#entity-bubbles-container .entity-ranking li.selected').forEach(row => row.classList.remove('selected'))
+            if (!selected) return
+            bubble.setAttribute('aria-pressed', 'true')
+            const row = document.getElementById(`entity-rank-${bubble.dataset.entityRank}`)
+            row.classList.add('selected')
+            row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        })
+    })
+</script>
+{{ end }}
 {{ end }}
 
 </body>

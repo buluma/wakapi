@@ -20,11 +20,24 @@ type projectRollupServiceStub struct {
 	err      error
 	from, to time.Time
 	projects []string
+	branches []string
 }
 
 func (s *projectRollupServiceStub) Get(from, to time.Time, _ *models.User, projects []string) (*models.ProjectRollups, error) {
 	s.from, s.to, s.projects = from, to, projects
 	return s.rollups, s.err
+}
+
+// GetProject returns the stub's rollup for project, as the service would from Get.
+func (s *projectRollupServiceStub) GetProject(from, to time.Time, _ *models.User, project string, branches []string) (*models.ProjectRollup, error) {
+	s.from, s.to, s.projects, s.branches = from, to, []string{project}, branches
+	if s.err != nil {
+		return nil, s.err
+	}
+	if rollup := s.rollups.Get(project); rollup != nil {
+		return rollup, nil
+	}
+	return &models.ProjectRollup{Project: project}, nil
 }
 
 func TestProjectsPageShowsRollup(t *testing.T) {
