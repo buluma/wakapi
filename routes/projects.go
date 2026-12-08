@@ -20,14 +20,16 @@ type ProjectsHandler struct {
 	userService      services.IUserService
 	heartbeatService services.IHeartbeatService
 	projectService   services.IProjectService
+	rollupService    services.IProjectRollupService
 }
 
-func NewProjectsHandler(userService services.IUserService, heartbeatService services.IHeartbeatService, projectService services.IProjectService) *ProjectsHandler {
+func NewProjectsHandler(userService services.IUserService, heartbeatService services.IHeartbeatService, projectService services.IProjectService, rollupService services.IProjectRollupService) *ProjectsHandler {
 	return &ProjectsHandler{
 		config:           conf.Get(),
 		userService:      userService,
 		heartbeatService: heartbeatService,
 		projectService:   projectService,
+		rollupService:    rollupService,
 	}
 }
 
@@ -101,5 +103,16 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 		return vm.WithError(criticalError)
 	}
 	vm.Projects = projects
+	if len(projects) > 0 {
+		names := make([]string, len(projects))
+		for i, project := range projects {
+			names[i] = project.Project
+		}
+		// Only the projects on this page are rolled up. A failed rollup leaves the project list usable.
+		if vm.Rollups, err = h.rollupService.Get(window.Start, window.End, user, names); err != nil {
+			conf.Log().Request(r).Error("error while rolling up projects", "userID", user.ID, "error", err)
+			vm.RollupUnavailable = true
+		}
+	}
 	return routeutils.WithSessionMessages(vm, r, w)
 }

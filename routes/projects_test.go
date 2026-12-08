@@ -1,0 +1,89 @@
+package routes
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/muety/wakapi/config"
+	"github.com/muety/wakapi/middlewares"
+	"github.com/muety/wakapi/mocks"
+	"github.com/muety/wakapi/models"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+type projectRollupServiceStub struct {
+	rollups  *models.ProjectRollups
+	err      error
+	from, to time.Time
+	projects []string
+}
+
+func (s *projectRollupServiceStub) Get(from, to time.Time, _ *models.User, projects []string) (*models.ProjectRollups, error) {
+	s.from, s.to, s.projects = from, to, projects
+	return s.rollups, s.err
+}
+
+func TestProjectsPageShowsRollup(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	config.Set(config.Empty())
+	Init()
+
+	user := &models.User{ID: "user", Location: "UTC"}
+	first := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	stats := []*models.ProjectStats{
+		{Project: "app", Count: 3, First: models.CustomTime(first), Last: models.CustomTime(first)},
+		{Project: "quiet", Count: 1, First: models.CustomTime(first), Last: models.CustomTime(first)},
+	}
+	measured := models.NewProjectRollups(map[string]time.Duration{"app": 90 * time.Minute}, []models.ProjectAIActivity{
+		{Project: "app", AISession: "s1", AILineChanges: 30, AILineChurn: 30, Prompts: 2, PromptChars: 100},
+		{Project: "app", HumanLineChanges: 10, HumanLineChurn: 10, HumanReports: 1},
+		{Project: "", AISession: "loose", AIInputTokens: 7, Prompts: 1},
+	}, func(project string) string { return project })
+
+	for _, tc := range []struct {
+		name     string
+		rollup   *projectRollupServiceStub
+		want     []string
+		unwanted []string
+	}{
+		{name: "rollup", rollup: &projectRollupServiceStub{rollups: measured},
+			want: []string{`class="project-card-time"`, "1 hrs 30 mins", "75%", "Prompt and token details", "No AI activity recorded", "AI activity without a project"}},
+		{name: "rollup failure keeps the projects", rollup: &projectRollupServiceStub{err: errors.New("query failed")},
+			want: []string{"app", "quiet", "temporarily unavailable"}, unwanted: []string{`class="project-card-time"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			heartbeatService := new(mocks.HeartbeatServiceMock)
+			projectService := new(mocks.ProjectServiceMock)
+			heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(first)}, nil).Once()
+			projectService.On("GetUserProjectStats", user, mock.Anything, mock.Anything, "", mock.Anything, false).Return(stats, nil).Once()
+
+			handler := NewProjectsHandler(nil, heartbeatService, projectService, tc.rollup)
+			httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				middlewares.SetPrincipal(r, user)
+				handler.GetIndex(w, r)
+			}))
+			response := httptest.NewRecorder()
+			httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects?range=custom&start=2025-01-01&end=2025-01-07", nil))
+			require.Equal(t, http.StatusOK, response.Code)
+			body := response.Body.String()
+			for _, want := range tc.want {
+				require.Contains(t, body, want)
+			}
+			for _, unwanted := range tc.unwanted {
+				require.NotContains(t, body, unwanted)
+			}
+			// Only the projects on the page are rolled up, over the selected days.
+			require.Equal(t, []string{"app", "quiet"}, tc.rollup.projects)
+			require.Equal(t, first, tc.rollup.from)
+			require.Equal(t, first.AddDate(0, 0, 7), tc.rollup.to)
+		})
+	}
+}

@@ -1,0 +1,30 @@
+{{/* AI metrics of one models.ProjectRollup. Only Claude and GPT usage counts, see models.CountsAsAIUsage. */}}
+{{ if or .HasAIActivity .HasHumanLineChanges }}
+<dl class="project-rollup">
+    <div class="project-rollup-wide">
+        <dt>AI share of recorded changes</dt>
+        <dd>{{ if .AIShareMetric.Valid }}{{ .AIShareMetric.Percent }}{{ else }}<span class="project-rollup-unavailable">No data</span>{{ end }}</dd>
+    </div>
+    <div><dt>AI lines</dt><dd>{{ comma .AILineChanges "" }}</dd></div>
+    <div><dt>Human lines</dt><dd>{{ if .HasHumanLineChanges }}{{ comma .HumanLineChanges "" }}{{ else }}<span class="project-rollup-unavailable">No data</span>{{ end }}</dd></div>
+    <div><dt>Prompts</dt><dd>{{ comma .Prompts "" }}</dd></div>
+    <div><dt>Sessions</dt><dd>{{ .SessionCount }}</dd></div>
+    <div class="project-rollup-wide">
+        <dt>Tokens <span class="project-rollup-hint">input / cached / output</span></dt>
+        <dd>{{ comma .AIInputTokens "" }} / {{ comma .AICachedInputTokens "" }} / {{ comma .AIOutputTokens "" }}</dd>
+    </div>
+</dl>
+<details class="project-rollup-details">
+    <summary>Prompt and token details</summary>
+    <dl class="project-rollup">
+        <div><dt>Avg. prompts per session</dt><dd>{{ .AveragePromptsPerSession }}</dd></div>
+        <div><dt>Median prompts per session</dt><dd>{{ .MedianPromptsPerSession }}</dd></div>
+        <div><dt>Avg. prompt length</dt><dd>{{ .AveragePromptLength }} <span class="project-rollup-hint">chars</span></dd></div>
+        <div><dt>Avg. prompt length per session</dt><dd>{{ .AveragePromptLengthPerSession }} <span class="project-rollup-hint">chars</span></dd></div>
+        <div><dt>Tokens per prompt</dt><dd>{{ .TokensPerPrompt }}</dd></div>
+        <div><dt>Tokens per session</dt><dd>{{ .TokensPerSession }}</dd></div>
+    </dl>
+</details>
+{{ else }}
+<p class="project-rollup-empty">No AI activity recorded</p>
+{{ end }}
