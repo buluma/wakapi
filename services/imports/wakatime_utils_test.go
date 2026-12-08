@@ -64,6 +64,26 @@ func TestMapHeartbeat_AIModel(t *testing.T) {
 	assert.Equal(t, "claude-sonnet-4", hb.AIModel)
 }
 
+// WakaTime returned the model family as the editor for AI user agents (seen in production)
+func TestMapHeartbeat_AIModelFromUserAgent(t *testing.T) {
+	userAgents := map[string]*wakatime.UserAgentEntry{
+		"ua1": {Id: "ua1", Editor: "Gpt", Os: "Macos", Value: "wakatime/v2.26.0 (darwin-25.0.0-arm64) go1.26.6 gpt/6-luna-high codex-vscode/0.155.0 Helium/0.14.5.1-0.14.5.1 macos-wakatime/5.28.5"},
+		"ua2": {Id: "ua2", Editor: "Claude-code", Os: "Macos", Value: "wakatime/v2.26.0 (darwin-25.0.0-arm64) go1.26.6 sonnet/5 claude-code/2.1.263"},
+	}
+
+	hb := mapHeartbeat(&wakatime.HeartbeatEntry{UserAgentId: "ua1"}, userAgents, nil, &models.User{ID: "user1"})
+	assert.Equal(t, "codex-vscode", hb.Editor)
+	assert.Equal(t, "gpt-6-luna", hb.AIModel)
+
+	hb = mapHeartbeat(&wakatime.HeartbeatEntry{UserAgentId: "ua2"}, userAgents, nil, &models.User{ID: "user1"})
+	assert.Equal(t, "Claude-code", hb.Editor)
+	assert.Equal(t, "claude-sonnet-5", hb.AIModel)
+
+	// a specific heartbeat-level ai_model is kept
+	hb = mapHeartbeat(&wakatime.HeartbeatEntry{UserAgentId: "ua2", AIModel: "claude-sonnet-4"}, userAgents, nil, &models.User{ID: "user1"})
+	assert.Equal(t, "claude-sonnet-4", hb.AIModel)
+}
+
 func TestMapHeartbeat_HashUnaffectedByAiFields(t *testing.T) {
 	entry1 := &wakatime.HeartbeatEntry{
 		Id:          "a1",
