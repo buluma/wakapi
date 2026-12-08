@@ -387,3 +387,32 @@ func TestSummary_MaxKnownByToString(t *testing.T) {
 	assert.Equal(t, "-", onlyUnknown.MaxKnownByToString(SummaryLanguage))
 	assert.Equal(t, "-", (&Summary{}).MaxKnownByToString(SummaryLanguage))
 }
+
+func TestSummary_KnownItems(t *testing.T) {
+	sut := &Summary{
+		Projects: []*SummaryItem{
+			{Type: SummaryProject, Key: UnknownSummaryKey, Total: 4 * time.Hour},
+			{Type: SummaryProject, Key: "rollcall", Total: 3 * time.Hour},
+		},
+		Editors: []*SummaryItem{
+			{Type: SummaryEditor, Key: "Helium", Total: 5 * time.Hour},
+			{Type: SummaryEditor, Key: "Claude", Total: 3 * time.Hour},
+			{Type: SummaryEditor, Key: "Unknown", Total: time.Hour},
+			{Type: SummaryEditor, Key: "Zed", Total: time.Hour},
+		},
+	}
+
+	assert.Equal(t, "rollcall", sut.MaxKnownByToString(SummaryProject), "time without a project is not a top project")
+	assert.Equal(t, "Claude", sut.MaxKnownByToString(SummaryEditor), "a browser is not an editor")
+
+	keys := func(items []*SummaryItem) []string {
+		result := make([]string, len(items))
+		for i, item := range items {
+			result[i] = item.Key
+		}
+		return result
+	}
+	assert.Equal(t, []string{"rollcall"}, keys(sut.KnownItems(SummaryProject)))
+	assert.Equal(t, []string{"Claude", "Zed"}, keys(sut.KnownItems(SummaryEditor)))
+	assert.Empty(t, (&Summary{}).KnownItems(SummaryEditor))
+}

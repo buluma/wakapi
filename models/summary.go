@@ -361,14 +361,39 @@ func (s *Summary) MaxBy(entityType uint8) *SummaryItem {
 	return max
 }
 
-// MaxKnownByToString returns the key of the largest item that is not "unknown", or "-" when there is none.
+// browserEditors are editor names sent for browser (domain) heartbeats, e.g. by the macOS WakaTime app.
+// A browser is where time is spent, not an editor, so the summary page leaves them out of the editor stats.
+var browserEditors = map[string]bool{
+	"arc": true, "brave": true, "brave browser": true, "chrome": true, "chromium": true, "edge": true,
+	"firefox": true, "google chrome": true, "helium": true, "microsoft edge": true, "opera": true,
+	"orion": true, "safari": true, "vivaldi": true, "zen": true,
+}
+
+// isKnownItem reports whether an item belongs in the summary page's stats for its type.
+// Time without a project or language is mostly foreground apps and browsing, and browsers aren't editors.
+func isKnownItem(entityType uint8, key string) bool {
+	if strings.EqualFold(key, UnknownSummaryKey) {
+		return false
+	}
+	return entityType != SummaryEditor || !browserEditors[strings.ToLower(key)]
+}
+
+// KnownItems returns the items of the given type that belong in the summary page's stats (see isKnownItem).
+func (s *Summary) KnownItems(entityType uint8) []*SummaryItem {
+	result := make([]*SummaryItem, 0)
+	for _, item := range *s.MappedItems()[entityType] {
+		if isKnownItem(entityType, item.Key) {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+// MaxKnownByToString returns the key of the largest item that belongs in the summary page's stats, or "-" when there is none.
 // E.g. time without a language is mostly foreground apps and browsing, which shouldn't count as a top language.
 func (s *Summary) MaxKnownByToString(entityType uint8) string {
 	var max *SummaryItem
-	for _, item := range *s.MappedItems()[entityType] {
-		if strings.EqualFold(item.Key, UnknownSummaryKey) {
-			continue
-		}
+	for _, item := range s.KnownItems(entityType) {
 		if max == nil || item.Total > max.Total {
 			max = item
 		}
