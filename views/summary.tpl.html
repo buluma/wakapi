@@ -88,7 +88,7 @@
             </div>
             <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
                 <span class="text-xs text-muted font-semibold">Top Project</span>
-                <span class="font-semibold text-xl truncate" title="{{ .MaxByToString 0 }}">{{ .MaxByToString 0 }}</span>
+                <span class="font-semibold text-xl truncate" title="{{ .MaxKnownByToString 0 }}">{{ .MaxKnownByToString 0 }}</span>
             </div>
             <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
                 <span class="text-xs text-muted font-semibold">Top Language</span>
@@ -96,7 +96,7 @@
             </div>
             <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
                 <span class="text-xs text-muted font-semibold">Top Editor</span>
-                <span class="font-semibold text-xl truncate" title="{{ .MaxByToString 2 }}">{{ .MaxByToString 2 }}</span>
+                <span class="font-semibold text-xl truncate" title="{{ .MaxKnownByToString 2 }}">{{ .MaxKnownByToString 2 }}</span>
             </div>
             <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
                 <span class="text-xs text-muted font-semibold">AI coding ratio</span>
@@ -423,9 +423,11 @@
     const osColors = {{ .OSColors | json }}
 
     const wakapiData = {}
-    wakapiData.projects = {{ .Projects | json }}
+    // time without a project (foreground apps, browsing) is left out of the project chart
+    wakapiData.projects = {{ .KnownItems 0 | json }}
     wakapiData.operatingSystems = {{ .OperatingSystems | json }}
-    wakapiData.editors = {{ .Editors | json }}
+    // browsers and unknown editors are left out of the editor chart
+    wakapiData.editors = {{ .KnownItems 2 | json }}
     // time without a language (foreground apps, browsing) is left out of the language chart
     wakapiData.languages = ({{ .Languages | json }} || []).filter(l => l.key.toLowerCase() !== 'unknown')
     wakapiData.machines = {{ .Machines | json }}
