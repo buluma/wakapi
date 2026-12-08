@@ -16,7 +16,7 @@
     {{ if .Cost.HasTokens }}
     <div class="project-rollup-wide">
         <dt>Estimated AI cost <span class="project-rollup-hint">USD</span></dt>
-        <dd>{{ if .Cost.Priced }}{{ .Cost }}{{ if not .Cost.FullyPriced }} <span class="project-rollup-partial">Partial: {{ .Cost.Coverage }} of tokens priced</span>{{ end }}{{ else }}<span class="project-rollup-unavailable">Unpriced</span>{{ end }}</dd>
+        <dd>{{ if .Cost.Priced }}{{ .Cost }}{{ if not .Cost.AllTokensPriced }} <span class="project-rollup-partial">Partial: {{ .Cost.Coverage }} of tokens priced</span>{{ else if .Cost.NoCacheSplitTokens }} <span class="project-rollup-partial">Partial: cache reads not reported</span>{{ end }}{{ else }}<span class="project-rollup-unavailable">Unpriced</span>{{ end }}</dd>
     </div>
     {{ end }}
 </dl>
@@ -45,7 +45,7 @@
         {{ range . }}
         <li>
             <span class="project-rollup-model">{{ .Model }}</span>
-            <span>{{ if .Priced }}{{ .AICost }}{{ if not .FullyPriced }} <span class="project-rollup-partial">{{ .Coverage }} priced</span>{{ end }}{{ else }}<span class="project-rollup-unavailable">Unpriced</span>{{ end }}{{ if .CostPerAILine.Valid }} <span class="project-rollup-hint">{{ .CostPerAILine.USD }} / line</span>{{ end }}</span>
+            <span>{{ if .Priced }}{{ .AICost }}{{ if not .AllTokensPriced }} <span class="project-rollup-partial">{{ .Coverage }} priced</span>{{ else if .NoCacheSplitTokens }} <span class="project-rollup-partial">no cache reads</span>{{ end }}{{ else }}<span class="project-rollup-unavailable">Unpriced</span>{{ end }}{{ if .CostPerAILine.Valid }} <span class="project-rollup-hint">{{ .CostPerAILine.USD }} / line</span>{{ end }}</span>
         </li>
         {{ end }}
     </ul>
@@ -53,7 +53,7 @@
     {{ if or .Cost.NoRateTokens .Cost.NoCacheSplitTokens }}
     <ul class="project-rollup-notes">
         {{ if .Cost.NoRateTokens }}<li>{{ comma .Cost.NoRateTokens "" }} tokens unpriced: no model or no Oh My CPA rate for it.</li>{{ end }}
-        {{ if .Cost.NoCacheSplitTokens }}<li>{{ comma .Cost.NoCacheSplitTokens "" }} tokens unpriced: sent without a cached input split.</li>{{ end }}
+        {{ if .Cost.NoCacheSplitTokens }}<li>{{ comma .Cost.NoCacheSplitTokens "" }} tokens priced without cache reads: sent before cached input was reported, so the estimate is low.</li>{{ end }}
     </ul>
     {{ end }}
     <p class="project-rollup-hint">Estimated at the Oh My CPA rate in effect when each heartbeat was sent. Base rates only: heartbeats carry no per-request prompt size, so long-context rates are not applied. Cached input is priced at the cache read rate; Claude cache writes count as input.</p>

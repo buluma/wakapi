@@ -59,7 +59,7 @@ func TestProjectsPageShowsRollup(t *testing.T) {
 		{Project: "app", AISession: "s1", AILineChanges: 30, AILineChurn: 30, Prompts: 2, PromptChars: 100},
 		{Project: "app", HumanLineChanges: 10, HumanLineChurn: 10, HumanReports: 1},
 		{Project: "", AISession: "loose", AIInputTokens: 7, Prompts: 1},
-		// Half the tokens are priced, the other half have no cache split.
+		// Half the tokens have no cache split: priced, but without cache reads the estimate is partial.
 		{Project: "app", AISession: "s1", AIModel: "gpt-6.2-sol", RatesAt: first, AICodingStats: models.AICodingStats{AIOutputTokens: 1_000_000}},
 		{Project: "app", AISession: "s1", AIModel: "gpt-6.2-sol", RatesAt: first, AICodingStats: models.AICodingStats{AIInputTokens: 1_000_000}, UnsplitInputTokens: 1_000_000},
 	}, func(project string) string { return project }, models.NewAIRates([]models.AIModelRate{
@@ -74,7 +74,7 @@ func TestProjectsPageShowsRollup(t *testing.T) {
 	}{
 		{name: "rollup", rollup: &projectRollupServiceStub{rollups: measured},
 			want: []string{`class="project-card-time"`, "1 hrs 30 mins", "75%", "Prompt and token details", "No AI activity recorded", "AI activity without a project",
-				"Estimated AI cost", "$10.00", "Partial: 50% of tokens priced", "Cost estimate details", "gpt-6.2-sol", "sent without a cached input split", "Unpriced", "long-context rates are not applied"}},
+				"Estimated AI cost", "$12.00", "Partial: cache reads not reported", "Cost estimate details", "gpt-6.2-sol", "priced without cache reads", "Unpriced", "long-context rates are not applied"}},
 		{name: "rollup failure keeps the projects", rollup: &projectRollupServiceStub{err: errors.New("query failed")},
 			want: []string{"app", "quiet", "temporarily unavailable"}, unwanted: []string{`class="project-card-time"`}},
 	} {

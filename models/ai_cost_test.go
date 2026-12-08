@@ -73,19 +73,32 @@ func TestPriceAIActivity(t *testing.T) {
 	}
 	assert.Equal(t, AICost{Tokens: 60, NoRateTokens: 60}, PriceAIActivity(usage("claude-opus-5-5", time.Time{}, 10, 20, 30), rates), "usage before the first rate is unpriced")
 
-	// Without a cache split the input could include cache reads, so those tokens stay unpriced.
+	// Without a cache split the input is still fresh input (producers never folded cache reads into
+	// it), so it is priced; only the cache reads are missing, which makes the estimate partial.
 	unsplit := usage("claude-opus-5-5", rateStart, 1_000_000, 0, 500_000)
 	unsplit.UnsplitInputTokens, unsplit.UnsplitOutputTokens = 1_000_000, 500_000
-	assert.Equal(t, AICost{Tokens: 1_500_000, NoCacheSplitTokens: 1_500_000}, PriceAIActivity(unsplit, rates))
+	cost = PriceAIActivity(unsplit, rates)
+	assert.InDelta(t, 14.0, cost.USD, 1e-9)
+	assert.Equal(t, AICost{USD: cost.USD, Tokens: 1_500_000, PricedTokens: 1_500_000, NoCacheSplitTokens: 1_500_000}, cost)
+	assert.True(t, cost.Priced())
+	assert.False(t, cost.FullyPriced(), "cache reads were not reported")
+	assert.Equal(t, "100%", cost.Coverage())
 
-	// A row mixing heartbeats with and without a cache split prices only the split part.
+	// Without a rate, tokens without a cache split are unpriced for the missing rate alone.
+	unsplitNoRate := usage("gpt", rateStart, 10, 0, 5)
+	unsplitNoRate.UnsplitInputTokens, unsplitNoRate.UnsplitOutputTokens = 10, 5
+	assert.Equal(t, AICost{Tokens: 15, NoRateTokens: 15}, PriceAIActivity(unsplitNoRate, rates))
+
+	// A row mixing heartbeats with and without a cache split prices all of it:
+	// 1.5M × $4 + 2M × $0.20 + 0.6M × $20.
 	mixed := usage("claude-opus-5-5", rateStart, 1_500_000, 2_000_000, 600_000)
 	mixed.UnsplitInputTokens, mixed.UnsplitOutputTokens = 500_000, 100_000
 	cost = PriceAIActivity(mixed, rates)
-	assert.InDelta(t, 14.4, cost.USD, 1e-9)
-	assert.Equal(t, int64(3_500_000), cost.PricedTokens)
+	assert.InDelta(t, 18.4, cost.USD, 1e-9)
+	assert.Equal(t, int64(4_100_000), cost.PricedTokens)
 	assert.Equal(t, int64(600_000), cost.NoCacheSplitTokens)
-	assert.Equal(t, "85%", cost.Coverage())
+	assert.Equal(t, "100%", cost.Coverage())
+	assert.False(t, cost.FullyPriced())
 }
 
 func TestProjectRollups_Cost(t *testing.T) {
@@ -104,7 +117,7 @@ func TestProjectRollups_Cost(t *testing.T) {
 		{Project: "partial", AISession: "b", AIModel: "gpt", RatesAt: rateStart, AICodingStats: AICodingStats{AIOutputTokens: 3_000_000}, AILineChurn: 30, Prompts: 1},
 		// Lines without a model are not paired with any model's cost.
 		{Project: "partial", AISession: "z", Editor: "Zed", AILineChurn: 5},
-		{Project: "unpriced", AISession: "c", AIModel: "claude-opus-5-5", RatesAt: rateStart, AICodingStats: AICodingStats{AIInputTokens: 50, AIOutputTokens: 5}, UnsplitInputTokens: 50, UnsplitOutputTokens: 5, Prompts: 1},
+		{Project: "nosplit", AISession: "c", AIModel: "claude-opus-5-5", RatesAt: rateStart, AICodingStats: AICodingStats{AIInputTokens: 50, AIOutputTokens: 5}, UnsplitInputTokens: 50, UnsplitOutputTokens: 5, Prompts: 1},
 		{Project: "", AISession: "d", AIModel: "gpt-6.2-sol", RatesAt: rateStart, AICodingStats: AICodingStats{AIOutputTokens: 2_000_000}},
 	}, lowerAlias, rates)
 
@@ -138,11 +151,14 @@ func TestProjectRollups_Cost(t *testing.T) {
 	assert.Equal(t, "gpt", models[1].Model)
 	assert.False(t, models[1].CostPerAILine().Valid, "unpriced models get no cost per line")
 
-	unpriced := rollups.Get("unpriced")
-	require.NotNil(t, unpriced)
-	assert.False(t, unpriced.Cost.Priced())
-	assert.Equal(t, int64(55), unpriced.Cost.NoCacheSplitTokens)
-	assert.Equal(t, "0%", unpriced.Cost.Coverage())
+	nosplit := rollups.Get("nosplit")
+	require.NotNil(t, nosplit)
+	assert.True(t, nosplit.Cost.Priced(), "input and output without a cache split are priced")
+	assert.InDelta(t, 50*4e-6+5*20e-6, nosplit.Cost.USD, 1e-12)
+	assert.Equal(t, int64(55), nosplit.Cost.NoCacheSplitTokens)
+	assert.Equal(t, "100%", nosplit.Cost.Coverage())
+	assert.False(t, nosplit.Cost.FullyPriced())
+	assert.False(t, nosplit.CostPerPrompt().Valid, "averages need the cache reads too")
 
 	assert.InDelta(t, 30.0, rollups.Unattributed.Cost.USD, 1e-9)
 }
