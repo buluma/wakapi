@@ -28,7 +28,7 @@ func TestProjectRollupService_Get(t *testing.T) {
 			{Type: models.SummaryProject, Key: models.UnknownSummaryKey, Total: 10800},
 		},
 	}, nil).Once()
-	heartbeatService.On("GetProjectAIActivity", from, to, user).Return([]models.ProjectAIActivity{
+	heartbeatService.On("GetProjectAIActivity", from, to, user, mock.Anything).Return([]models.ProjectAIActivity{
 		{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AIInputTokens: 10}, Prompts: 1},
 		{Project: "app-old", AISession: "s2", Prompts: 2},
 		{Project: "other", AICodingStats: models.AICodingStats{AIOutputTokens: 5}},
@@ -63,7 +63,7 @@ func TestProjectRollupService_GetErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "summary down")
 
 	summaryService.On("Aliased", from, to, user, mock.Anything, (*models.Filters)(nil), (*time.Duration)(nil), false).Return(&models.Summary{}, nil).Once()
-	heartbeatService.On("GetProjectAIActivity", from, to, user).Return(nil, errors.New("query failed")).Once()
+	heartbeatService.On("GetProjectAIActivity", from, to, user, mock.Anything).Return(nil, errors.New("query failed")).Once()
 	_, err = NewProjectRollupService(heartbeatService, summaryService, new(mocks.AliasServiceMock)).Get(from, to, user, nil)
 	assert.ErrorContains(t, err, "query failed")
 }

@@ -1,6 +1,7 @@
 package models
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -25,6 +26,14 @@ type ProjectAIActivity struct {
 	HumanLineChurn int64
 	Prompts        int64
 	PromptChars    int64
+	// UnsplitInputTokens and UnsplitOutputTokens come from heartbeats without a cached input figure,
+	// which are left unpriced.
+	UnsplitInputTokens  int64
+	UnsplitOutputTokens int64
+	// RatePeriod numbers the AI rate changes up to the heartbeats' time, see AIRates.Changes, and
+	// RatesAt is when that rate change took effect, zero before the first.
+	RatePeriod int
+	RatesAt    time.Time `gorm:"-"`
 }
 
 // AISessionUsage is what one AI session recorded within a project.
@@ -75,9 +84,30 @@ type ProjectRollup struct {
 	Prompts        int64
 	PromptChars    int64
 	Sessions       map[string]AISessionUsage
+	// Cost estimates the AI usage at Oh My CPA rates, per model in ModelCosts. AttributedLineChurn
+	// counts the AI line changes of heartbeats that name their model.
+	Cost                AICost
+	ModelCosts          map[string]*AIModelCost
+	AttributedLineChurn int64
 }
 
-func (r *ProjectRollup) add(activity ProjectAIActivity) {
+func (r *ProjectRollup) add(activity ProjectAIActivity, rates *AIRates) {
+	cost := PriceAIActivity(activity, rates)
+	r.Cost.add(cost)
+	if activity.AIModel != "" && (cost.HasTokens() || activity.AILineChurn != 0) {
+		if r.ModelCosts == nil {
+			r.ModelCosts = make(map[string]*AIModelCost)
+		}
+		model := r.ModelCosts[activity.AIModel]
+		if model == nil {
+			model = &AIModelCost{Model: activity.AIModel}
+			r.ModelCosts[activity.AIModel] = model
+		}
+		model.add(cost)
+		model.AILineChurn += activity.AILineChurn
+		r.AttributedLineChurn += activity.AILineChurn
+	}
+
 	r.AILineChanges += activity.AILineChanges
 	r.HumanLineChanges += activity.HumanLineChanges
 	r.HumanReports += activity.HumanReports
@@ -184,6 +214,47 @@ func (r ProjectRollup) TokensPerSession() Metric {
 	return ratio(float64(tokens), float64(len(r.Sessions)))
 }
 
+// costPer averages the estimated cost, but only when every token is priced, as a partial cost
+// would understate the average.
+func (r ProjectRollup) costPer(denominator float64) Metric {
+	if !r.Cost.FullyPriced() {
+		return Metric{}
+	}
+	return ratio(r.Cost.USD, denominator)
+}
+
+func (r ProjectRollup) CostPerPrompt() Metric {
+	return r.costPer(float64(r.Prompts))
+}
+
+func (r ProjectRollup) CostPerSession() Metric {
+	return r.costPer(float64(len(r.Sessions)))
+}
+
+// CostPerAILine averages the cost over AI line changes of heartbeats that name their model, so
+// lines from tools that report no model or tokens do not dilute it.
+func (r ProjectRollup) CostPerAILine() Metric {
+	return r.costPer(float64(r.AttributedLineChurn))
+}
+
+// ModelCostList lists the estimated cost per model, most expensive first.
+func (r ProjectRollup) ModelCostList() []AIModelCost {
+	models := make([]AIModelCost, 0, len(r.ModelCosts))
+	for _, model := range r.ModelCosts {
+		models = append(models, *model)
+	}
+	slices.SortFunc(models, func(a, b AIModelCost) int {
+		if c := cmp.Compare(b.USD, a.USD); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(b.Tokens, a.Tokens); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Model, b.Model)
+	})
+	return models
+}
+
 // ProjectRollups holds one rollup per aliased project. AI activity without a project is kept in
 // Unattributed instead of being dropped.
 type ProjectRollups struct {
@@ -206,7 +277,8 @@ func isUnattributedProject(project string) bool {
 // NewProjectRollups merges project durations, keyed by aliased project, with AI activity, keyed by
 // stored project, which alias maps to its aliased name. Activity of other AI families than Claude and
 // GPT is left out, as in the AI report; its time stays in the durations.
-func NewProjectRollups(times map[string]time.Duration, activity []ProjectAIActivity, alias func(string) string) *ProjectRollups {
+// Tokens are priced at rates; nil rates leave them unpriced.
+func NewProjectRollups(times map[string]time.Duration, activity []ProjectAIActivity, alias func(string) string, rates *AIRates) *ProjectRollups {
 	rollups := &ProjectRollups{
 		Projects: make(map[string]*ProjectRollup, len(times)),
 	}
@@ -224,10 +296,10 @@ func NewProjectRollups(times map[string]time.Duration, activity []ProjectAIActiv
 			continue
 		}
 		if isUnattributedProject(row.Project) {
-			rollups.Unattributed.add(row)
+			rollups.Unattributed.add(row, rates)
 			continue
 		}
-		project(alias(row.Project)).add(row)
+		project(alias(row.Project)).add(row, rates)
 	}
 	return rollups
 }

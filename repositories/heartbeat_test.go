@@ -384,7 +384,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 	record(10*time.Minute, "app", "ai coding", "g1", models.Heartbeat{Editor: "Gemini", AILineChanges: 40, AIInputTokens: 900, AIPromptLength: 60})
 	record(time.Hour, "app", "ai coding", "late", models.Heartbeat{AIInputTokens: 1000, AIPromptLength: 99})
 
-	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser)
+	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser, nil)
 	suite.Require().NoError(err)
 	suite.ElementsMatch([]models.ProjectAIActivity{
 		{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AILineChanges: 6, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9}, AILineChurn: 14, Prompts: 2, PromptChars: 150},
@@ -396,7 +396,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 	}, activity)
 
 	// The rollup totals match the AI report built from the same heartbeats, which both leave Gemini out.
-	rollups := models.NewProjectRollups(nil, activity, func(project string) string { return project })
+	rollups := models.NewProjectRollups(nil, activity, func(project string) string { return project }, nil)
 	var totals models.ProjectRollup
 	for _, rollup := range append(slices.Collect(maps.Values(rollups.Projects)), &rollups.Unattributed) {
 		totals.AICodingStats = models.AICodingStats{
@@ -423,6 +423,39 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 	suite.Equal(report.PromptCount, totals.Prompts)
 	suite.Equal(report.PromptChars, totals.PromptChars)
 	suite.Equal(report.SessionCount, rollups.Get("app").SessionCount()+rollups.Get("tokens-only").SessionCount()+rollups.Unattributed.SessionCount())
+}
+
+func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivityRatePeriods() {
+	from := suite.TestStartTime.Add(400 * time.Hour)
+	to := from.Add(time.Hour)
+	// The last change is after the range, so it adds no period.
+	changes := []time.Time{from.Add(10 * time.Minute), from.Add(20 * time.Minute), to.Add(time.Hour)}
+	record := func(offset time.Duration, entity string, hb models.Heartbeat) {
+		at := models.CustomTime(from.Add(offset))
+		hb.UserID, hb.Project, hb.Category, hb.AISession, hb.AIModel = suite.TestUser.ID, "app", "ai coding", "s1", "claude-opus-5-5"
+		hb.Entity, hb.Time, hb.CreatedAt = entity, at, at
+		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
+	}
+	record(5*time.Minute, "before", models.Heartbeat{AIInputTokens: 100, AICachedInputTokens: 10, AIOutputTokens: 1})
+	record(12*time.Minute, "first", models.Heartbeat{AIInputTokens: 200})
+	record(15*time.Minute, "first-again", models.Heartbeat{AIInputTokens: 300})
+	record(25*time.Minute, "second", models.Heartbeat{AIInputTokens: 400, AICachedInputTokens: 40, AIOutputTokens: 4})
+	record(26*time.Minute, "unsplit", models.Heartbeat{AIInputTokens: 50, AIOutputTokens: 5})
+	// Heartbeats stored before cached input was reported have no cache split.
+	suite.Require().NoError(suite.TestDb.Exec("UPDATE heartbeats SET ai_cached_input_tokens = NULL WHERE entity = ?", "unsplit").Error)
+
+	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser, changes)
+	suite.Require().NoError(err)
+	row := func(period int, ratesAt time.Time, stats models.AICodingStats) models.ProjectAIActivity {
+		return models.ProjectAIActivity{Project: "app", AISession: "s1", AIModel: "claude-opus-5-5", AICodingStats: stats, RatePeriod: period, RatesAt: ratesAt}
+	}
+	unsplit := row(2, changes[1], models.AICodingStats{AIInputTokens: 450, AICachedInputTokens: 40, AIOutputTokens: 9})
+	unsplit.UnsplitInputTokens, unsplit.UnsplitOutputTokens = 50, 5
+	suite.ElementsMatch([]models.ProjectAIActivity{
+		row(0, time.Time{}, models.AICodingStats{AIInputTokens: 100, AICachedInputTokens: 10, AIOutputTokens: 1}),
+		row(1, changes[0], models.AICodingStats{AIInputTokens: 500}),
+		unsplit,
+	}, activity)
 }
 
 func (suite *HeartbeatRepositoryTestSuite) collectAIActivity(repo *HeartbeatRepository, from, to time.Time) []*models.Heartbeat {

@@ -6,6 +6,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -276,19 +277,36 @@ func (r *HeartbeatRepository) GetAILineChangesByModel(from, to time.Time, user *
 	return changes, err
 }
 
-// GetProjectAIActivity sums AI telemetry per stored project, AI session, AI model and editor in the
-// database, so callers get a row per session rather than every heartbeat. Code reviews and human follow-ups
-// keep their telemetry but are left out of sessions, as in the AI report.
-func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *models.User) ([]models.ProjectAIActivity, error) {
+// GetProjectAIActivity sums AI telemetry per stored project, AI session, AI model, editor and AI rate period
+// in the database, so callers get a row per session rather than every heartbeat. Code reviews and human
+// follow-ups keep their telemetry but are left out of sessions, as in the AI report. rateChanges, in order,
+// split the rows where an AI model rate changed, so each row has one rate per model; see AIRates.Changes.
+func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *models.User, rateChanges []time.Time) ([]models.ProjectAIActivity, error) {
 	var activity []models.ProjectAIActivity
 	// GROUP BY takes no bind parameters, so the constant category is inlined in both clauses.
 	session := "CASE WHEN COALESCE(category, '') <> '" + models.HeartbeatCategoryCodeReviewing + "' AND human_follow_up IS NULL THEN COALESCE(ai_session, '') ELSE '' END"
+	// The rate period is bound in the select list and grouped by its alias for the same reason. Only rate
+	// changes within the range can split it.
+	period, periodArgs := "0", []any{}
+	if len(rateChanges) > 0 {
+		var cases strings.Builder
+		cases.WriteString("CASE")
+		for i := len(rateChanges) - 1; i >= 0; i-- {
+			if rateChanges[i].Before(to) {
+				cases.WriteString(" WHEN time >= ? THEN " + strconv.Itoa(i+1))
+				periodArgs = append(periodArgs, models.CustomTime(rateChanges[i].Local()))
+			}
+		}
+		if len(periodArgs) > 0 {
+			period = cases.String() + " ELSE 0 END"
+		}
+	}
 	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
 	err := q.
 		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '')").
 		Select(`
 		COALESCE(project, '') AS project,
-		` + session + ` AS ai_session,
+		`+session+` AS ai_session,
 		TRIM(COALESCE(ai_model, '')) AS ai_model,
 		TRIM(COALESCE(editor, '')) AS editor,
 		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
@@ -300,10 +318,18 @@ func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *mod
 		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
 		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens,
 		COUNT(CASE WHEN a_iprompt_length > 0 THEN 1 END) AS prompts,
-		COALESCE(SUM(CASE WHEN a_iprompt_length > 0 THEN a_iprompt_length ELSE 0 END), 0) AS prompt_chars
-	`).
-		Group("COALESCE(project, ''), " + session + ", TRIM(COALESCE(ai_model, '')), TRIM(COALESCE(editor, ''))").
+		COALESCE(SUM(CASE WHEN a_iprompt_length > 0 THEN a_iprompt_length ELSE 0 END), 0) AS prompt_chars,
+		COALESCE(SUM(CASE WHEN ai_cached_input_tokens IS NULL THEN ai_input_tokens ELSE 0 END), 0) AS unsplit_input_tokens,
+		COALESCE(SUM(CASE WHEN ai_cached_input_tokens IS NULL THEN ai_output_tokens ELSE 0 END), 0) AS unsplit_output_tokens,
+		`+period+` AS rate_period
+	`, periodArgs...).
+		Group("COALESCE(project, ''), " + session + ", TRIM(COALESCE(ai_model, '')), TRIM(COALESCE(editor, '')), rate_period").
 		Scan(&activity).Error
+	for i := range activity {
+		if period := activity[i].RatePeriod; period > 0 && period <= len(rateChanges) {
+			activity[i].RatesAt = rateChanges[period-1]
+		}
+	}
 	return activity, err
 }
 
