@@ -560,3 +560,51 @@ func TestHeartbeatRepositoryCountReturnsQueryError(t *testing.T) {
 		assert.ErrorContains(t, err, "no such table: heartbeats")
 	}
 }
+
+func TestHeartbeatRepository_SetProjectWhereMissing(t *testing.T) {
+	cfg := config.Empty()
+	cfg.Db.Dialect = config.SQLDialectSqlite
+	config.Set(cfg)
+
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "wakapi_test.db")), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.Heartbeat{}))
+
+	user, other := &models.User{ID: "alice"}, &models.User{ID: "bob"}
+	require.NoError(t, db.Create(user).Error)
+	require.NoError(t, db.Create(other).Error)
+
+	start := time.Date(2026, 9, 1, 12, 0, 0, 0, time.Local)
+	insert := func(u *models.User, entity, project string, i int) {
+		hb := &models.Heartbeat{UserID: u.ID, Entity: entity, Project: project, Time: models.CustomTime(start.Add(time.Duration(i) * time.Minute))}
+		require.NoError(t, db.Create(hb.Hashed()).Error)
+	}
+	insert(user, "rollcall.opsio.space", "", 0)
+	insert(user, "rollcall.opsio.space", "", 1)
+	insert(user, "rollcall.opsio.space", "already-set", 2)
+	insert(user, "github.com", "", 3)
+	insert(other, "rollcall.opsio.space", "", 4)
+
+	sut := NewHeartbeatRepository(db)
+
+	entities, err := sut.GetEntitiesWithoutProject(user)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"rollcall.opsio.space", "github.com"}, entities)
+
+	updated, err := sut.SetProjectWhereMissing(user, []string{"rollcall.opsio.space"}, "rollcall")
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), updated)
+
+	projectsOf := func(u *models.User, entity string) []string {
+		var projects []string
+		require.NoError(t, db.Model(&models.Heartbeat{}).Where("user_id = ? AND entity = ?", u.ID, entity).Order("time").Pluck("project", &projects).Error)
+		return projects
+	}
+	assert.Equal(t, []string{"rollcall", "rollcall", "already-set"}, projectsOf(user, "rollcall.opsio.space"), "only heartbeats without a project change")
+	assert.Equal(t, []string{""}, projectsOf(user, "github.com"))
+	assert.Equal(t, []string{""}, projectsOf(other, "rollcall.opsio.space"), "other users' heartbeats are untouched")
+
+	updated, err = sut.SetProjectWhereMissing(user, nil, "rollcall")
+	require.NoError(t, err)
+	assert.Zero(t, updated)
+}

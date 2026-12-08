@@ -214,3 +214,14 @@ func (m *HeartbeatRepositoryMock) GetUserAgentsByUser(user *models.User) ([]*mod
 	}
 	return nil, args.Error(1)
 }
+
+func (m *HeartbeatRepositoryMock) GetEntitiesWithoutProject(user *models.User) ([]string, error) {
+	args := m.Called(user)
+	entities, _ := args.Get(0).([]string)
+	return entities, args.Error(1)
+}
+
+func (m *HeartbeatRepositoryMock) SetProjectWhereMissing(user *models.User, entities []string, project string) (int64, error) {
+	args := m.Called(user, entities, project)
+	return args.Get(0).(int64), args.Error(1)
+}

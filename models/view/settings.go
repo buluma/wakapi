@@ -9,6 +9,7 @@ import (
 type SettingsViewModel struct {
 	SharedLoggedInViewModel
 	LanguageMappings      []*models.LanguageMapping
+	ProjectRules          []*models.ProjectRule
 	Aliases               []*SettingsVMCombinedAlias
 	Labels                []*SettingsVMCombinedLabel
 	Projects              []string

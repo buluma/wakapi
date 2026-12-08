@@ -56,6 +56,8 @@ type IHeartbeatRepository interface {
 	CountByUser(*models.User) (int64, error)
 	CountByUsers([]*models.User) ([]*models.CountByUser, error)
 	GetEntitySetByUser(uint8, string) ([]string, error)
+	GetEntitiesWithoutProject(*models.User) ([]string, error)
+	SetProjectWhereMissing(*models.User, []string, string) (int64, error)
 	DeleteBefore(time.Time) error
 	DeleteByUser(*models.User) error
 	DeleteByUserBefore(*models.User, time.Time) error
@@ -93,6 +95,15 @@ type IKeyValueRepository interface {
 	DeleteWildcardTx(string, *gorm.DB) error
 	Search(string) ([]*models.KeyStringValue, error)
 	ReplaceKeySuffix(string, string) error
+}
+
+type IProjectRuleRepository interface {
+	IBaseRepository
+	GetAll() ([]*models.ProjectRule, error)
+	GetById(uint) (*models.ProjectRule, error)
+	GetByUser(string) ([]*models.ProjectRule, error)
+	Insert(*models.ProjectRule) (*models.ProjectRule, error)
+	Delete(uint) error
 }
 
 type ILanguageMappingRepository interface {

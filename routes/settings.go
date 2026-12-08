@@ -46,6 +46,7 @@ type SettingsHandler struct {
 	aggregationSrvc       services.IAggregationService
 	languageMappingSrvc   services.ILanguageMappingService
 	projectLabelSrvc      services.IProjectLabelService
+	projectRuleSrvc       services.IProjectRuleService
 	keyValueSrvc          services.IKeyValueService
 	mailSrvc              services.IMailService
 	apiKeySrvc            services.IApiKeyService
@@ -78,6 +79,7 @@ func NewSettingsHandler(
 	aggregationService services.IAggregationService,
 	languageMappingService services.ILanguageMappingService,
 	projectLabelService services.IProjectLabelService,
+	projectRuleService services.IProjectRuleService,
 	keyValueService services.IKeyValueService,
 	mailService services.IMailService,
 	apiKeyService services.IApiKeyService,
@@ -90,6 +92,7 @@ func NewSettingsHandler(
 		aggregationSrvc:     aggregationService,
 		languageMappingSrvc: languageMappingService,
 		projectLabelSrvc:    projectLabelService,
+		projectRuleSrvc:     projectRuleService,
 		userSrvc:            userService,
 		heartbeatSrvc:       heartbeatService,
 		durationSrvc:        durationService,
@@ -198,6 +201,10 @@ func (h *SettingsHandler) dispatchAction(action string) action {
 		return h.actionDeleteLanguageMapping
 	case "add_mapping":
 		return h.actionAddLanguageMapping
+	case "delete_project_rule":
+		return h.actionDeleteProjectRule
+	case "add_project_rule":
+		return h.actionAddProjectRule
 	case "update_sharing":
 		return h.actionUpdateSharing
 	case "update_leaderboard":
@@ -831,6 +838,74 @@ func (h *SettingsHandler) actionImportWakatime(w http.ResponseWriter, r *http.Re
 	return actionResult{http.StatusAccepted, "Import started. This will take several minutes. Please check back later.", "", nil}
 }
 
+func (h *SettingsHandler) actionDeleteProjectRule(w http.ResponseWriter, r *http.Request) actionResult {
+	if h.config.IsDev() {
+		loadTemplates()
+	}
+
+	user := middlewares.GetPrincipal(r)
+	id, err := strconv.Atoi(r.PostFormValue("rule_id"))
+	if err != nil {
+		return actionResult{http.StatusBadRequest, "", "invalid project rule", nil}
+	}
+
+	rule, err := h.projectRuleSrvc.GetById(uint(id))
+	if err != nil || rule == nil {
+		return actionResult{http.StatusNotFound, "", "project rule not found", nil}
+	} else if rule.UserID != user.ID {
+		return actionResult{http.StatusForbidden, "", "not allowed to delete project rule", nil}
+	}
+
+	if err := h.projectRuleSrvc.Delete(rule); err != nil {
+		return actionResult{http.StatusInternalServerError, "", "could not delete project rule", nil}
+	}
+
+	return actionResult{http.StatusOK, "project rule deleted successfully - heartbeats it already assigned keep their project", "", nil}
+}
+
+func (h *SettingsHandler) actionAddProjectRule(w http.ResponseWriter, r *http.Request) actionResult {
+	if h.config.IsDev() {
+		loadTemplates()
+	}
+
+	user := middlewares.GetPrincipal(r)
+	rule := &models.ProjectRule{
+		UserID:  user.ID,
+		Pattern: r.PostFormValue("pattern"),
+		Project: strings.TrimSpace(r.PostFormValue("project")),
+	}
+	if !rule.IsValid() {
+		return actionResult{http.StatusBadRequest, "", "invalid project rule - the pattern must be a valid regular expression and the project must not be empty", nil}
+	}
+
+	if _, err := h.projectRuleSrvc.Create(rule); err != nil {
+		return actionResult{http.StatusConflict, "", "project rule already exists", nil}
+	}
+
+	// heartbeats stored before the rule existed get its project too
+	updated, err := h.heartbeatSrvc.ApplyProjectRules(user)
+	if err != nil {
+		conf.Log().Request(r).Error("failed to apply project rules to existing heartbeats", "userID", user.ID, "error", err)
+		return actionResult{http.StatusInternalServerError, "", "project rule added, but applying it to existing heartbeats failed", nil}
+	}
+	if updated == 0 {
+		return actionResult{http.StatusOK, "project rule added successfully - no existing heartbeats matched", "", nil}
+	}
+
+	// durations and summaries were built from the heartbeats' previous project
+	if !h.tryLockAggregation(user.ID) {
+		return actionResult{http.StatusOK, fmt.Sprintf("project rule added successfully - %d existing heartbeats got its project, regenerate your summaries once the running regeneration is done to see them", updated), "", nil}
+	}
+	go func(user *models.User, r *http.Request) {
+		defer h.toggleAggregationLock(user.ID, false)
+		if err := h.regenerateSummaries(user); err != nil {
+			conf.Log().Request(r).Error("failed to regenerate summaries for user", "userID", user.ID, "error", err)
+		}
+	}(user, r)
+
+	return actionResult{http.StatusOK, fmt.Sprintf("project rule added successfully - %d existing heartbeats got its project, summaries are being regenerated, which may take up to a couple of minutes", updated), "", nil}
+}
+
 func (h *SettingsHandler) actionRegenerateSummaries(w http.ResponseWriter, r *http.Request) actionResult {
 	if h.config.IsDev() {
 		loadTemplates()
@@ -1189,6 +1264,7 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 
 	// mappings
 	mappings, _ := h.languageMappingSrvc.GetByUser(user.ID)
+	projectRules, _ := h.projectRuleSrvc.GetByUser(user.ID)
 
 	// aliases
 	aliases, err := h.aliasSrvc.GetByUser(user.ID)
@@ -1320,6 +1396,7 @@ func (h *SettingsHandler) buildViewModel(r *http.Request, w http.ResponseWriter,
 		SharedViewModel:       view.NewSharedViewModel(h.config, nil),
 		User:                  user,
 		LanguageMappings:      mappings,
+		ProjectRules:          projectRules,
 		Aliases:               combinedAliases,
 		Labels:                combinedLabels,
 		Projects:              projects,

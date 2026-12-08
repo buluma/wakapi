@@ -389,6 +389,38 @@ func (r *HeartbeatRepository) GetEntitySetByUser(entityType uint8, userId string
 	return results, nil
 }
 
+// GetEntitiesWithoutProject returns the distinct entities of the user's heartbeats that have no project.
+func (r *HeartbeatRepository) GetEntitiesWithoutProject(user *models.User) ([]string, error) {
+	var results []string
+	if err := r.db.
+		Model(&models.Heartbeat{}).
+		Distinct("entity").
+		Where("user_id = ? AND (project = '' OR project IS NULL)", user.ID).
+		Find(&results).Error; err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// SetProjectWhereMissing sets the project of the user's heartbeats that have one of the given entities and no project yet.
+// It returns the number of heartbeats updated.
+func (r *HeartbeatRepository) SetProjectWhereMissing(user *models.User, entities []string, project string) (int64, error) {
+	const chunkSize = 500 // stays below every dialect's bind parameter limit
+	var updated int64
+	for start := 0; start < len(entities); start += chunkSize {
+		chunk := entities[start:min(start+chunkSize, len(entities))]
+		result := r.db.
+			Model(&models.Heartbeat{}).
+			Where("user_id = ? AND (project = '' OR project IS NULL) AND entity IN ?", user.ID, chunk).
+			Update("project", project)
+		if result.Error != nil {
+			return updated, result.Error
+		}
+		updated += result.RowsAffected
+	}
+	return updated, nil
+}
+
 func (r *HeartbeatRepository) DeleteBefore(t time.Time) error {
 	q := r.queryAddTimeFilterLessEqual(r.db.Model(models.Heartbeat{}), t.Local())
 	if err := q.Delete(models.Heartbeat{}).Error; err != nil {
