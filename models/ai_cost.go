@@ -95,33 +95,32 @@ type AICost struct {
 	PricedTokens int64
 	// NoRateTokens were used by a model without a rate, including family-only models like "gpt".
 	NoRateTokens int64
-	// NoCacheSplitTokens were sent before producers reported cached input separately, so their
-	// input cannot be told apart from cache reads.
+	// NoCacheSplitTokens were sent before producers reported cached input separately. They are priced,
+	// because their input is still fresh input without cache reads, but the cache reads themselves
+	// were never reported, so the estimate is low wherever there are any.
 	NoCacheSplitTokens int64
 }
 
 // PriceAIActivity estimates the cost of one activity row at the rate in effect at its RatesAt. Both
 // Claude Code and Codex report input tokens without cache reads, which they send as cached input
-// (Claude Code includes cache writes in input), so each token is priced once.
+// (Claude Code includes cache writes in input), so each token is priced once. Older heartbeats
+// without a cache split carry the same fresh input, only without the cache reads (WAKA-124).
 func PriceAIActivity(activity ProjectAIActivity, rates *AIRates) AICost {
-	cost := AICost{
-		Tokens:             activity.AIInputTokens + activity.AICachedInputTokens + activity.AIOutputTokens,
-		NoCacheSplitTokens: activity.UnsplitInputTokens + activity.UnsplitOutputTokens,
-	}
-	split := cost.Tokens - cost.NoCacheSplitTokens
-	if split == 0 {
+	cost := AICost{Tokens: activity.AIInputTokens + activity.AICachedInputTokens + activity.AIOutputTokens}
+	if cost.Tokens == 0 {
 		return cost
 	}
 	rate, ok := rates.At(activity.AIModel, activity.RatesAt)
 	if !ok {
-		cost.NoRateTokens = split
+		cost.NoRateTokens = cost.Tokens
 		return cost
 	}
-	input := float64(activity.AIInputTokens - activity.UnsplitInputTokens)
-	output := float64(activity.AIOutputTokens - activity.UnsplitOutputTokens)
+	input := float64(activity.AIInputTokens)
+	output := float64(activity.AIOutputTokens)
 	cached := float64(activity.AICachedInputTokens)
 	cost.USD = (input*rate.Prompt + cached*rate.CacheRead + output*rate.Completion) / 1e6 * rate.Multiplier
-	cost.PricedTokens = split
+	cost.PricedTokens = cost.Tokens
+	cost.NoCacheSplitTokens = activity.UnsplitInputTokens + activity.UnsplitOutputTokens
 	return cost
 }
 
@@ -142,8 +141,13 @@ func (c AICost) Priced() bool {
 	return c.PricedTokens > 0
 }
 
-// FullyPriced tells whether every token was priced, which averages need to be meaningful.
+// FullyPriced tells whether every token was priced with its cache reads, which averages need to be meaningful.
 func (c AICost) FullyPriced() bool {
+	return c.Tokens > 0 && c.PricedTokens == c.Tokens && c.NoCacheSplitTokens == 0
+}
+
+// AllTokensPriced tells whether every token has a rate, even if some lack their cache reads.
+func (c AICost) AllTokensPriced() bool {
 	return c.Tokens > 0 && c.PricedTokens == c.Tokens
 }
 
