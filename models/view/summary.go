@@ -1,6 +1,7 @@
 package view
 
 import (
+	"net/url"
 	"time"
 
 	"github.com/duke-git/lancet/v2/slice"
@@ -26,6 +27,11 @@ type SummaryViewModel struct {
 	RawQuery               string
 	UserFirstData          time.Time
 	DataRetentionMonths    int
+	// Project details only: the project's rollup, as on the projects page, and its labelled entities.
+	ProjectRollup            *models.ProjectRollup
+	ProjectRollupUnavailable bool
+	AIReportLink             string
+	EntityBubbles            []EntityBubble
 }
 
 type AvailableFilters struct {
@@ -157,6 +163,14 @@ func mergeHourlyBreakdownItems(items []*HourlyBreakdownItem) []*HourlyBreakdownI
 		merged = append(merged, &copied)
 	}
 	return merged
+}
+
+// ClearBranchLink links to the summary without its branch filter, keeping all other parameters.
+func (s SummaryViewModel) ClearBranchLink() string {
+	q, _ := url.ParseQuery(s.RawQuery)
+	q.Del("branch")
+	q.Del("branches")
+	return "summary?" + q.Encode()
 }
 
 func (s SummaryViewModel) UserDataExpiring() bool {

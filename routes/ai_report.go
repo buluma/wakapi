@@ -1,7 +1,9 @@
 package routes
 
 import (
+	"maps"
 	"net/http"
+	"strings"
 	"time"
 
 	conf "github.com/muety/wakapi/config"
@@ -15,6 +17,9 @@ type aiReportViewModel struct {
 	DatePicker view.ReportDatePicker
 	Report     models.AIReport
 	Reviews    models.CodeReviewStats
+	// Project limits the report to one aliased project, ClearProjectLink drops that filter again.
+	Project          string
+	ClearProjectLink string
 }
 
 func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +56,11 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 	if retained != nil {
 		first = retained.First.T()
 	}
+	if vm.Project = strings.TrimSpace(q.Get("project")); vm.Project != "" {
+		all := maps.Clone(q)
+		all.Del("project")
+		vm.ClearProjectLink = "ai?" + all.Encode()
+	}
 	picker, window, err := reportDatePicker(q, "7", now, first, user.StartOfWeekDay())
 	vm.DatePicker = picker
 	if err != nil {
@@ -60,7 +70,7 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	report, reviews, err := h.aiReportSrvc.Get(r.Context(), window.Start, window.End, user)
+	report, reviews, err := h.aiReportSrvc.Get(r.Context(), window.Start, window.End, user, vm.Project)
 	if err != nil {
 		conf.Log().Request(r).Error("failed to load AI activity", "error", err)
 		vm.Error = "AI activity is temporarily unavailable."

@@ -39,7 +39,7 @@ type IHeartbeatRepository interface {
 	GetAllWithinByFilters(time.Time, time.Time, *models.User, map[string][]string) ([]*models.Heartbeat, error)
 	GetAICodingStats(time.Time, time.Time, *models.User, map[string][]string) (models.AICodingStats, error)
 	GetAILineChangesByModel(time.Time, time.Time, *models.User) ([]models.AILineChangesByModel, error)
-	GetProjectAIActivity(time.Time, time.Time, *models.User) ([]models.ProjectAIActivity, error)
+	GetProjectAIActivity(time.Time, time.Time, *models.User, []string) ([]models.ProjectAIActivity, error)
 	GetLatestByFilters(*models.User, map[string][]string) (*models.Heartbeat, error)
 	GetFirstAll() ([]*models.TimeByUser, error)
 	GetLastAll() ([]*models.TimeByUser, error)

@@ -3,6 +3,7 @@ package services
 import (
 	"cmp"
 	"context"
+	"iter"
 	"slices"
 	"time"
 
@@ -24,11 +25,23 @@ func NewAIReportService(heartbeatService IHeartbeatService, durationService IDur
 	}
 }
 
-// Get assembles the AI report and recorded code review stats for [from, to). It returns the
+// Get assembles the AI report and recorded code review stats for [from, to). With project set, only
+// heartbeats whose project aliases to it are counted, as in the project rollup. It returns the
 // first heartbeat read error instead of a partial report. Failing to load review time is not an
 // error: the stats are returned with TimeUnavailable set.
-func (srv *AIReportService) Get(ctx context.Context, from, to time.Time, user *models.User) (models.AIReport, models.CodeReviewStats, error) {
-	report, err := models.NewAIReport(from, to, srv.heartbeatService.StreamAIActivity(ctx, from, to, user))
+func (srv *AIReportService) Get(ctx context.Context, from, to time.Time, user *models.User, project string) (models.AIReport, models.CodeReviewStats, error) {
+	alias := func(project string) string {
+		name, err := srv.aliasService.GetAliasOrDefault(user.ID, models.SummaryProject, project)
+		if err != nil {
+			return project
+		}
+		return name
+	}
+	heartbeats := srv.heartbeatService.StreamAIActivity(ctx, from, to, user)
+	if project != "" {
+		heartbeats = onlyProject(heartbeats, project, alias)
+	}
+	report, err := models.NewAIReport(from, to, heartbeats)
 	if err != nil {
 		return models.AIReport{}, models.CodeReviewStats{}, err
 	}
@@ -43,15 +56,36 @@ func (srv *AIReportService) Get(ctx context.Context, from, to time.Time, user *m
 	if err != nil {
 		config.Log().Error("failed to load code review durations", "user", user.ID, "error", err)
 	}
-	reviews := summarizeCodeReviews(report.ReviewHeartbeats, durations, func(project string) string {
-		name, err := srv.aliasService.GetAliasOrDefault(user.ID, models.SummaryProject, project)
-		if err != nil {
-			return project
-		}
-		return name
-	})
+	// Review time only counts for projects with review heartbeats, so other projects' durations drop out.
+	reviews := summarizeCodeReviews(report.ReviewHeartbeats, durations, alias)
 	reviews.TimeUnavailable = err != nil
 	return report, reviews, nil
+}
+
+// onlyProject keeps the heartbeats whose stored project aliases to project. Heartbeats without a
+// project never match.
+func onlyProject(heartbeats iter.Seq2[*models.Heartbeat, error], project string, alias func(string) string) iter.Seq2[*models.Heartbeat, error] {
+	return func(yield func(*models.Heartbeat, error) bool) {
+		aliased := make(map[string]string)
+		for hb, err := range heartbeats {
+			if err == nil {
+				if hb.Project == "" || hb.IsPlaceholderProject() {
+					continue
+				}
+				name, ok := aliased[hb.Project]
+				if !ok {
+					name = alias(hb.Project)
+					aliased[hb.Project] = name
+				}
+				if name != project {
+					continue
+				}
+			}
+			if !yield(hb, err) {
+				return
+			}
+		}
+	}
 }
 
 func summarizeCodeReviews(counts map[string]int64, durations models.Durations, alias func(string) string) models.CodeReviewStats {

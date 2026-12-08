@@ -44,6 +44,7 @@ type IProjectService interface {
 
 type IProjectRollupService interface {
 	Get(time.Time, time.Time, *models.User, []string) (*models.ProjectRollups, error)
+	GetProject(time.Time, time.Time, *models.User, string, []string) (*models.ProjectRollup, error)
 }
 
 type IHeartbeatService interface {
@@ -57,7 +58,7 @@ type IHeartbeatService interface {
 	GetAllWithinByFilters(time.Time, time.Time, *models.User, *models.Filters) ([]*models.Heartbeat, error)
 	GetAICodingStats(time.Time, time.Time, *models.User, *models.Filters) (models.AICodingStats, error)
 	GetAILineChangesByModel(time.Time, time.Time, *models.User) ([]models.AILineChangesByModel, error)
-	GetProjectAIActivity(time.Time, time.Time, *models.User) ([]models.ProjectAIActivity, error)
+	GetProjectAIActivity(time.Time, time.Time, *models.User, []string) ([]models.ProjectAIActivity, error)
 	GetFirstAll() ([]*models.TimeByUser, error)
 	GetLastAll() ([]*models.TimeByUser, error)
 	GetRangeByUser(*models.User) (*models.RangeByUser, error)
@@ -153,7 +154,7 @@ type IActivityService interface {
 }
 
 type IAIReportService interface {
-	Get(context.Context, time.Time, time.Time, *models.User) (models.AIReport, models.CodeReviewStats, error)
+	Get(context.Context, time.Time, time.Time, *models.User, string) (models.AIReport, models.CodeReviewStats, error)
 }
 
 type IReportService interface {

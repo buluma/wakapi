@@ -3,6 +3,7 @@ package routes
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/duke-git/lancet/v2/slice"
@@ -20,6 +21,7 @@ import (
 const (
 	dailyStatsMinRangeDays = 3
 	dailyStatsMaxRangeDays = 31
+	entityBubbleLimit      = 15
 )
 
 type SummaryHandler struct {
@@ -30,9 +32,10 @@ type SummaryHandler struct {
 	aliasSrvc      services.IAliasService
 	heartbeatsSrvc services.IHeartbeatService
 	aiReportSrvc   services.IAIReportService
+	rollupSrvc     services.IProjectRollupService
 }
 
-func NewSummaryHandler(summaryService services.ISummaryService, userService services.IUserService, heartbeatsService services.IHeartbeatService, durationService services.IDurationService, aliasService services.IAliasService, aiReportService services.IAIReportService) *SummaryHandler {
+func NewSummaryHandler(summaryService services.ISummaryService, userService services.IUserService, heartbeatsService services.IHeartbeatService, durationService services.IDurationService, aliasService services.IAliasService, aiReportService services.IAIReportService, rollupService services.IProjectRollupService) *SummaryHandler {
 	return &SummaryHandler{
 		summarySrvc:    summaryService,
 		userSrvc:       userService,
@@ -40,6 +43,7 @@ func NewSummaryHandler(summaryService services.ISummaryService, userService serv
 		durationSrvc:   durationService,
 		aliasSrvc:      aliasService,
 		aiReportSrvc:   aiReportService,
+		rollupSrvc:     rollupService,
 		config:         conf.Get(),
 	}
 }
@@ -148,8 +152,20 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 		conf.Log().Request(r).Error("failed to load hourly breakdown stats", "error", err)
 	}
 
+	// A named project shows its rollup instead of the AI coding stats, so its figures match the projects page.
+	var rollup *models.ProjectRollup
+	var rollupUnavailable bool
+	project := summaryParams.GetProjectFilter()
+	hasRollup := project != "" && project != "-" && user.HasData
+	if hasRollup {
+		if rollup, err = h.rollupSrvc.GetProject(summaryParams.From, summaryParams.To, user, project, summaryParams.GetBranchFilter()); err != nil {
+			conf.Log().Request(r).Error("failed to roll up project", "error", err)
+			rollupUnavailable = true
+		}
+	}
+
 	var aiCodingStats *models.AICodingStats
-	if user.HasData {
+	if user.HasData && !hasRollup {
 		stats, err := h.summarySrvc.GetAICodingStats(summaryParams)
 		if err != nil {
 			conf.Log().Request(r).Error("failed to load AI coding stats", "error", err)
@@ -177,6 +193,13 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 		HourlyBreakdown:        hourlyBreakdown,
 		HourlyBreakdownFrom:    hourlyBreakdownFrom,
 		HourlyBreakdownTooMany: hourlyBreakdownTooMany,
+	}
+	if summaryParams.IsProjectDetails() {
+		vm.EntityBubbles = view.NewEntityBubbles(summary.Entities, entityBubbleLimit)
+	}
+	if hasRollup {
+		vm.ProjectRollup, vm.ProjectRollupUnavailable = rollup, rollupUnavailable
+		vm.AIReportLink = projectAIReportLink(project, summaryParams.From, summaryParams.To, time.Now(), firstData, user.TZ())
 	}
 
 	templates[conf.SummaryTemplate].Execute(w, vm)
@@ -214,4 +237,25 @@ func (h *SummaryHandler) extractAvailableFilters(summary *models.Summary) view.A
 		LabelNames:    slice.Map(summary.Labels, func(_ int, item *models.SummaryItem) string { return item.Key }),
 		CategoryNames: slice.Map(summary.Categories, func(_ int, item *models.SummaryItem) string { return item.Key }),
 	}
+}
+
+// projectAIReportLink links to the AI report of project for the days of [from, to), within the dates the
+// report accepts: from the first recorded day up to today.
+func projectAIReportLink(project string, from, to, now, first time.Time, tz *time.Location) string {
+	today := now.In(tz)
+	start, end := from.In(tz), to.In(tz).Add(-time.Nanosecond)
+	if !first.IsZero() && start.Before(first) {
+		start = first.In(tz)
+	}
+	if end.After(today) {
+		end = today
+	}
+	q := url.Values{"project": {project}}
+	// DateOnly strings order like the days they name.
+	if startDay, endDay := start.Format(time.DateOnly), end.Format(time.DateOnly); startDay <= endDay {
+		q.Set("range", "custom")
+		q.Set("start", startDay)
+		q.Set("end", endDay)
+	}
+	return "ai?" + q.Encode()
 }

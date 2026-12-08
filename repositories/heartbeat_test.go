@@ -359,6 +359,36 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamAIActivityExplicitFollowUp(
 	suite.Equal(map[string]*bool{"file.go": &no, "second.go": &yes}, outcomes)
 }
 
+func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity_Branches() {
+	from := suite.TestStartTime.Add(320 * time.Hour)
+	to := from.Add(time.Hour)
+	record := func(offset time.Duration, branch string, tokens int) {
+		at := models.CustomTime(from.Add(offset))
+		hb := models.Heartbeat{UserID: suite.TestUser.ID, Project: "app", Branch: branch, Category: "ai coding", AISession: "s-" + branch,
+			Entity: fmt.Sprintf("branch-entity-%d", offset), AIInputTokens: tokens, Time: at, CreatedAt: at}
+		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
+	}
+	record(0, "main", 10)
+	record(time.Minute, "feat/x", 20)
+	record(2*time.Minute, "", 40)
+
+	repo := NewHeartbeatRepository(suite.TestDb)
+	all, err := repo.GetProjectAIActivity(from, to, suite.TestUser, nil)
+	suite.Require().NoError(err)
+	suite.Len(all, 3, "no branch filter keeps every branch")
+
+	activity, err := repo.GetProjectAIActivity(from, to, suite.TestUser, []string{"main", "feat/x"})
+	suite.Require().NoError(err)
+	suite.ElementsMatch([]models.ProjectAIActivity{
+		{Project: "app", AISession: "s-main", AICodingStats: models.AICodingStats{AIInputTokens: 10}},
+		{Project: "app", AISession: "s-feat/x", AICodingStats: models.AICodingStats{AIInputTokens: 20}},
+	}, activity)
+
+	activity, err = repo.GetProjectAIActivity(from, to, suite.TestUser, []string{"-"})
+	suite.Require().NoError(err)
+	suite.Equal([]models.ProjectAIActivity{{Project: "app", AISession: "s-", AICodingStats: models.AICodingStats{AIInputTokens: 40}}}, activity, `"-" selects heartbeats without a branch, as in summary filters`)
+}
+
 func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 	from := suite.TestStartTime.Add(312 * time.Hour)
 	to := from.Add(time.Hour)
@@ -384,7 +414,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 	record(10*time.Minute, "app", "ai coding", "g1", models.Heartbeat{Editor: "Gemini", AILineChanges: 40, AIInputTokens: 900, AIPromptLength: 60})
 	record(time.Hour, "app", "ai coding", "late", models.Heartbeat{AIInputTokens: 1000, AIPromptLength: 99})
 
-	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser)
+	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser, nil)
 	suite.Require().NoError(err)
 	suite.ElementsMatch([]models.ProjectAIActivity{
 		{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AILineChanges: 6, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9}, AILineChurn: 14, Prompts: 2, PromptChars: 150},

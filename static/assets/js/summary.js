@@ -382,6 +382,17 @@ function draw(subselection) {
                     tooltip: getTooltipOptions('branches'),
                 },
                 maintainAspectRatio: false,
+                onClick: (event, data) => {
+                    if (!data.length) return
+                    const url = new URL(window.location.href)
+                    url.searchParams.delete('branches')
+                    const name = wakapiData.branches[data[0].index].key
+                    url.searchParams.set('branch', name === 'unknown' ? '-' : name)
+                    window.location.href = url.href
+                },
+                onHover: (event, elem) => {
+                    event.native.target.style.cursor = elem[0] ? 'pointer' : 'default'
+                }
             }
         })
         : null

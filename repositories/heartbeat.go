@@ -278,12 +278,16 @@ func (r *HeartbeatRepository) GetAILineChangesByModel(from, to time.Time, user *
 
 // GetProjectAIActivity sums AI telemetry per stored project, AI session, AI model and editor in the
 // database, so callers get a row per session rather than every heartbeat. Code reviews and human follow-ups
-// keep their telemetry but are left out of sessions, as in the AI report.
-func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *models.User) ([]models.ProjectAIActivity, error) {
+// keep their telemetry but are left out of sessions, as in the AI report. With branches set, only heartbeats
+// on those branches are summed; "-" selects heartbeats without a branch, as in summary filters.
+func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *models.User, branches []string) ([]models.ProjectAIActivity, error) {
 	var activity []models.ProjectAIActivity
 	// GROUP BY takes no bind parameters, so the constant category is inlined in both clauses.
 	session := "CASE WHEN COALESCE(category, '') <> '" + models.HeartbeatCategoryCodeReviewing + "' AND human_follow_up IS NULL THEN COALESCE(ai_session, '') ELSE '' END"
 	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
+	if len(branches) > 0 {
+		q = filteredQuery(q, map[string][]string{"branch": branches})
+	}
 	err := q.
 		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '')").
 		Select(`

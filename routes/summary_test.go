@@ -1,0 +1,124 @@
+package routes
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/muety/wakapi/config"
+	"github.com/muety/wakapi/middlewares"
+	"github.com/muety/wakapi/mocks"
+	"github.com/muety/wakapi/models"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+func TestProjectAIReportLink(t *testing.T) {
+	tz, err := time.LoadLocation("Africa/Nairobi")
+	require.NoError(t, err)
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, tz) }
+	now := day(2026, 12, 9).Add(10 * time.Hour)
+
+	assert.Equal(t, "ai?end=2026-12-07&project=App+%26+Co&range=custom&start=2026-12-01",
+		projectAIReportLink("App & Co", day(2026, 12, 1), day(2026, 12, 8), now, time.Time{}, tz), "the summary's exclusive end becomes the last day")
+	assert.Equal(t, "ai?end=2026-12-09&project=app&range=custom&start=2026-11-20",
+		projectAIReportLink("app", day(2020, 1, 1), day(2026, 12, 10), now, day(2026, 11, 20).Add(15*time.Hour), tz), "dates are kept within the first recorded day and today")
+	assert.Equal(t, "ai?end=2026-12-09&project=app&range=custom&start=2026-12-09",
+		projectAIReportLink("app", day(2026, 12, 9), day(2026, 12, 10), now, now.Add(5*time.Hour), tz), "days are compared, not times of day")
+	assert.Equal(t, "ai?project=app", projectAIReportLink("app", day(2026, 12, 10), day(2026, 12, 11), now, time.Time{}, tz), "a range in the future keeps the report's default dates")
+}
+
+func TestSummaryProjectDetails(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	config.Set(config.Empty())
+	Init()
+
+	user := &models.User{ID: "user", Location: "UTC", HasData: true}
+	from := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 1)
+	entities := models.SummaryItems{
+		{Type: models.SummaryEntity, Key: "/home/me/app/routes/summary.go", Total: 5400},
+		{Type: models.SummaryEntity, Key: "github.com", Total: 600},
+		{Type: models.SummaryEntity, Key: "https://github.com/me/app/pull/1?secret=1", Total: 7200},
+		{Type: models.SummaryEntity, Key: "Inbox - me@example.com", Total: 3600},
+	}
+	rollups := &models.ProjectRollups{Projects: map[string]*models.ProjectRollup{
+		"app": {Project: "app", Time: 90 * time.Minute, AICodingStats: models.AICodingStats{AILineChanges: 30, HumanLineChanges: 10, HumanReports: 1},
+			AILineChurn: 30, HumanLineChurn: 10, Prompts: 4},
+	}}
+
+	for _, tc := range []struct {
+		name     string
+		query    string
+		branches []string
+		rollup   *projectRollupServiceStub
+		want     []string
+		unwanted []string
+	}{
+		{name: "AI summary and entity bubbles", query: "project=app", rollup: &projectRollupServiceStub{rollups: rollups},
+			want: []string{`id="project-ai-summary"`, "1 hrs 30 mins", "75%", "Prompt and token details",
+				`href="ai?end=2025-01-01&amp;project=app&amp;range=custom&amp;start=2025-01-01"`,
+				`id="entity-bubbles-container"`, `aria-label="summary.go, 1h 30m 00s"`, `title="/home/me/app/routes/summary.go · 1h 30m 00s"`,
+				`<time datetime="PT600S">0h 10m 00s</time>`, `--bubble-size: 1`},
+			unwanted: []string{`id="ai-coding-heading"`, "Branch <strong>"}},
+		{name: "branch filter", query: "project=app&branch=main", branches: []string{"main"}, rollup: &projectRollupServiceStub{rollups: rollups},
+			want: []string{"Branch <strong>main</strong>", `href="summary?from=2025-01-01&amp;project=app&amp;to=2025-01-02"`, `id="project-ai-summary"`}},
+		{name: "rollup failure keeps the page", query: "project=app", rollup: &projectRollupServiceStub{err: errors.New("query failed")},
+			want: []string{"Project time and AI activity are temporarily unavailable.", `id="entity-bubbles-container"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			summaryService := new(mocks.SummaryServiceMock)
+			heartbeatService := new(mocks.HeartbeatServiceMock)
+			durationService := new(mocks.DurationServiceMock)
+			aliasService := new(mocks.AliasServiceMock)
+			filtered := mock.MatchedBy(func(f *models.Filters) bool { return f != nil && f.Project.Exists() })
+			summaryService.On("Aliased", from, to, user, mock.Anything, filtered, (*time.Duration)(nil), false).Return(&models.Summary{
+				Projects: models.SummaryItems{{Type: models.SummaryProject, Key: "app", Total: 5400}},
+				Branches: models.SummaryItems{{Type: models.SummaryBranch, Key: "main", Total: 5400}},
+				Entities: entities,
+			}, nil).Once()
+			summaryService.On("Aliased", from, to, user, mock.Anything, (*models.Filters)(nil), (*time.Duration)(nil), false).Return(&models.Summary{
+				Projects: models.SummaryItems{{Type: models.SummaryProject, Key: "app", Total: 5400}},
+			}, nil).Once()
+			heartbeatService.On("GetFirstByUser", user).Return(from, nil).Once()
+			durationService.On("Get", mock.Anything, from, to, user, mock.Anything, (*time.Duration)(nil), false).Return(models.Durations{}, nil).Once()
+
+			handler := NewSummaryHandler(summaryService, nil, heartbeatService, durationService, aliasService, nil, tc.rollup)
+			httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				middlewares.SetPrincipal(r, user)
+				handler.GetIndex(w, r)
+			}))
+			response := httptest.NewRecorder()
+			httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/summary?from=2025-01-01&to=2025-01-02&"+tc.query, nil))
+
+			require.Equal(t, http.StatusOK, response.Code)
+			body := response.Body.String()
+			require.Contains(t, body, "</html>")
+			for _, want := range tc.want {
+				assert.Contains(t, body, want)
+			}
+			for _, unwanted := range tc.unwanted {
+				assert.NotContains(t, body, unwanted)
+			}
+			// Raw URLs and window titles never reach the bubbles or their list.
+			if start := strings.Index(body, `id="entity-bubbles-container"`); assert.GreaterOrEqual(t, start, 0) {
+				bubbles := body[start : start+strings.Index(body[start:], "</section>")]
+				assert.NotContains(t, bubbles, "pull/1")
+				assert.NotContains(t, bubbles, "example.com")
+			}
+			assert.Equal(t, from, tc.rollup.from)
+			assert.Equal(t, to, tc.rollup.to)
+			assert.Equal(t, []string{"app"}, tc.rollup.projects)
+			assert.Equal(t, tc.branches, tc.rollup.branches)
+			summaryService.AssertNotCalled(t, "GetAICodingStats", mock.Anything)
+		})
+	}
+}

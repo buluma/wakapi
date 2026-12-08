@@ -1,0 +1,110 @@
+/* Project details view of the summary page: the AI summary (styled by projects.css) and the entity bubbles. */
+#summary-page {
+    --project-accent: #83d9b5;
+    --project-border: rgb(var(--foreground) / .12);
+}
+
+.project-detail-filter, .project-detail-legend {
+    color: rgb(var(--secondary));
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+}
+.project-detail-filter strong { color: rgb(var(--foreground)); font-weight: 600; }
+.project-detail-filter a { color: var(--project-accent); }
+.project-detail-legend { margin-top: .75rem; }
+#entity-bubbles-container .project-detail-legend { margin-top: .25rem; }
+
+#project-ai-summary .project-card-time { margin-bottom: .75rem; }
+
+#summary-page :is(.project-detail-filter a, .project-rollup-details summary, .entity-bubble):focus-visible {
+    outline: 2px solid var(--project-accent);
+    outline-offset: 2px;
+}
+
+.entity-bubbles-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.entity-bubbles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    align-content: center;
+    gap: .5rem;
+}
+
+.entity-bubbles li { display: flex; }
+
+.entity-bubble {
+    /* --bubble-size is 0..1, scaled so the area follows the duration. 2.75rem keeps small bubbles tappable. */
+    --diameter: calc(2.75rem + min(6.25rem, 22vw) * var(--bubble-size, 0));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--diameter);
+    height: var(--diameter);
+    padding: .35rem;
+    border: 1px solid rgb(131 217 181 / .55);
+    border-radius: 999px;
+    background: rgb(131 217 181 / calc(.12 + .4 * var(--bubble-size, 0)));
+    color: rgb(var(--foreground));
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.entity-bubble:hover { background: rgb(131 217 181 / .55); }
+.entity-bubble[aria-pressed="true"] { border-width: 2px; border-color: var(--project-accent); background: rgb(131 217 181 / .6); }
+
+.entity-bubble-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .7rem;
+    line-height: 1.1;
+}
+
+.entity-ranking {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    max-height: 22rem;
+    overflow-y: auto;
+    counter-reset: entity-rank;
+    font-size: .875rem;
+}
+
+.entity-ranking li {
+    display: flex;
+    align-items: baseline;
+    gap: .75rem;
+    padding: .3rem .5rem;
+    border-radius: .375rem;
+    counter-increment: entity-rank;
+}
+.entity-ranking li::before {
+    content: counter(entity-rank);
+    min-width: 1.25rem;
+    color: rgb(var(--secondary));
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.entity-ranking li.selected { background: rgb(var(--focused)); box-shadow: inset 2px 0 0 var(--project-accent); }
+
+.entity-ranking-name { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.entity-ranking-label { overflow-wrap: anywhere; }
+.entity-ranking-path {
+    overflow: hidden;
+    color: rgb(var(--secondary));
+    font-size: .75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.entity-ranking time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+@media (min-width: 48rem) {
+    .entity-bubbles-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}

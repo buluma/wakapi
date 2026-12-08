@@ -3,6 +3,7 @@ package models
 import (
 	"errors"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -490,9 +491,17 @@ func (s *SummaryParams) HasFilters() bool {
 	return s.Filters != nil && !s.Filters.IsEmpty()
 }
 
-// IsProjectDetails indicates whether the summary parameters request a project details view.
+// IsProjectDetails indicates whether the summary parameters request a project details view, optionally
+// narrowed down to branches.
 func (s *SummaryParams) IsProjectDetails() bool {
-	if !s.HasFilters() || s.Filters.EntityCount() > 1 || s.Filters.SelectFilteredOnly {
+	if !s.HasFilters() || s.Filters.SelectFilteredOnly {
+		return false
+	}
+	entities := s.Filters.EntityCount()
+	if s.Filters.Branch.Exists() {
+		entities--
+	}
+	if entities > 1 {
 		return false
 	}
 	_, entity, filters := s.Filters.One()
@@ -505,6 +514,14 @@ func (s *SummaryParams) GetProjectFilter() string {
 	}
 	_, _, filters := s.Filters.One()
 	return filters[0] // first entry is "original" filter, but there might be additional ones for each alias
+}
+
+// GetBranchFilter returns the branches a project details view is narrowed down to, or nil.
+func (s *SummaryParams) GetBranchFilter() []string {
+	if !s.IsProjectDetails() || !s.Filters.Branch.Exists() {
+		return nil
+	}
+	return slices.Clone(s.Filters.Branch)
 }
 
 func (s *SummaryParams) RangeDays() int {

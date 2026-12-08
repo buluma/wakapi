@@ -88,7 +88,7 @@ func TestAIReportService_Get(t *testing.T) {
 				aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "repo").Return("Repo", tc.aliasErr).Once()
 			}
 
-			report, reviews, err := NewAIReportService(heartbeatService, durationService, aliasService).Get(ctx, from, to, user)
+			report, reviews, err := NewAIReportService(heartbeatService, durationService, aliasService).Get(ctx, from, to, user, "")
 			require.NoError(t, err)
 			require.Equal(t, tc.want, reviews)
 			require.Equal(t, tc.linked, report.ReviewAttribution.LinkedHeartbeats)
@@ -106,7 +106,7 @@ func TestAIReportService_Get_ReturnsReadError(t *testing.T) {
 	partial := []*models.Heartbeat{{Project: "repo", Category: models.HeartbeatCategoryCodeReviewing, Time: models.CustomTime(from)}}
 	heartbeatService.On("StreamAIActivity", mock.Anything, from, to, user).Return(streamSliceThenError(partial, errors.New("scan failed"))).Once()
 
-	report, reviews, err := NewAIReportService(heartbeatService, durationService, new(mocks.AliasServiceMock)).Get(context.Background(), from, to, user)
+	report, reviews, err := NewAIReportService(heartbeatService, durationService, new(mocks.AliasServiceMock)).Get(context.Background(), from, to, user, "")
 	require.EqualError(t, err, "scan failed")
 	require.Equal(t, models.AIReport{}, report)
 	require.Equal(t, models.CodeReviewStats{}, reviews)
@@ -144,7 +144,7 @@ func TestAIReportService_Get_CachedReviewTimeWithHistoricalGapAndMissingTail(t *
 		Return(streamSlice([]*models.Heartbeat{reviewAt(2, 0), reviewAt(2, 3)})).Once()
 
 	durationService := NewDurationService(durationRepository, heartbeatService, new(mocks.UserServiceMock), languageMappingService)
-	_, reviews, err := NewAIReportService(heartbeatService, durationService, aliasService).Get(context.Background(), from, to, user)
+	_, reviews, err := NewAIReportService(heartbeatService, durationService, aliasService).Get(context.Background(), from, to, user, "")
 	require.NoError(t, err)
 	require.Equal(t, models.CodeReviewStats{
 		Duration:   5 * time.Minute, // 2 cached + 3 from the live tail; the day-2 gap adds none
@@ -153,4 +153,33 @@ func TestAIReportService_Get_CachedReviewTimeWithHistoricalGapAndMissingTail(t *
 	}, reviews)
 	heartbeatService.AssertExpectations(t)
 	durationRepository.AssertExpectations(t)
+}
+
+func TestAIReportService_Get_Project(t *testing.T) {
+	user, from, to := aiReportWindow(t)
+	at := models.CustomTime(from)
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	durationService := new(mocks.DurationServiceMock)
+	aliasService := new(mocks.AliasServiceMock)
+	heartbeatService.On("StreamAIActivity", mock.Anything, from, to, user).Return(streamSlice([]*models.Heartbeat{
+		{Project: "app", Category: models.HeartbeatCategoryAiCoding, Editor: "Claude Code", AIModel: "claude-opus-5-5", AISession: "s1", AIInputTokens: 10, Time: at},
+		{Project: "app-old", Category: models.HeartbeatCategoryAiCoding, Editor: "Claude Code", AIModel: "claude-opus-5-5", AISession: "s2", AIInputTokens: 20, Time: at},
+		{Project: "other", Category: models.HeartbeatCategoryAiCoding, Editor: "Claude Code", AIModel: "claude-opus-5-5", AISession: "s3", AIInputTokens: 40, Time: at},
+		{Project: "", Category: models.HeartbeatCategoryAiCoding, Editor: "Claude Code", AIModel: "claude-opus-5-5", AISession: "s4", AIInputTokens: 80, Time: at},
+		{Project: "app", Category: models.HeartbeatCategoryCodeReviewing, Time: at},
+		{Project: "other", Category: models.HeartbeatCategoryCodeReviewing, Time: at},
+	})).Once()
+	aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "app").Return("App", nil)
+	aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "app-old").Return("App", nil)
+	aliasService.On("GetAliasOrDefault", user.ID, models.SummaryProject, "other").Return("other", nil)
+	durationService.On("Get", mock.Anything, from, to, user, reviewFilters, (*time.Duration)(nil), false).Return(models.Durations{
+		{Project: "app", Category: models.HeartbeatCategoryCodeReviewing, Duration: time.Minute},
+		{Project: "other", Category: models.HeartbeatCategoryCodeReviewing, Duration: time.Hour},
+	}, nil).Once()
+
+	report, reviews, err := NewAIReportService(heartbeatService, durationService, aliasService).Get(context.Background(), from, to, user, "App")
+	require.NoError(t, err)
+	require.Equal(t, int64(30), report.AIInputTokens, "only heartbeats whose project aliases to the filter count")
+	require.Equal(t, 2, report.SessionCount)
+	require.Equal(t, models.CodeReviewStats{Duration: time.Minute, Heartbeats: 1, Projects: []models.CodeReviewProject{{Name: "App", Duration: time.Minute, Heartbeats: 1}}}, reviews)
 }
