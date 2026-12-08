@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/duke-git/lancet/v2/condition"
 	"github.com/muety/wakapi/config"
 	"github.com/muety/wakapi/models"
 	wakatime "github.com/muety/wakapi/models/compat/wakatime/v1"
@@ -140,6 +141,8 @@ func mapHeartbeat(
 	if entry.AIModel != "" {
 		aiModel = entry.AIModel
 	}
+	// wakatime.com reports the model family as the editor of AI heartbeats (e.g. "Gpt"), so take editor and model from the user agent itself where it has them
+	editor, aiModel := utils.NormalizeAIAttribution(ua.Editor, aiModel, condition.Ternary[bool, string](ua.Value != "", ua.Value, entry.UserAgentId))
 
 	hb := &models.Heartbeat{
 		User:            user,
@@ -151,7 +154,7 @@ func mapHeartbeat(
 		Branch:          entry.Branch,
 		Language:        entry.Language,
 		IsWrite:         entry.IsWrite,
-		Editor:          ua.Editor,
+		Editor:          editor,
 		AIModel:         aiModel,
 		OperatingSystem: ua.Os,
 		Machine:         ma.Value,

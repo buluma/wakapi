@@ -10,6 +10,7 @@ import (
 	"log/slog"
 
 	"github.com/gohugoio/hashstructure"
+	"github.com/muety/wakapi/utils"
 )
 
 const (
@@ -94,7 +95,7 @@ func (h *Heartbeat) Sanitize() *Heartbeat {
 	h.OperatingSystem = CanonicalName(h.OperatingSystem, SummaryOS)
 	h.Editor = CanonicalName(h.Editor, SummaryEditor)
 	h.Language = CanonicalName(h.Language, SummaryLanguage)
-	h.AIModel = CanonicalName(h.AIModel, SummaryAiModel)
+	h.AIModel = utils.NormalizeAIModel(h.AIModel) // model ids are lower-case (e.g. "claude-opus-5-5"), so not capitalized like the other names
 	if h.Category == "" {
 		if h.Type == "domain" || h.Type == "url" {
 			h.Category = "browsing"

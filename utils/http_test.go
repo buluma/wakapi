@@ -234,7 +234,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 opus/4.1-medium claude-code/2.1.45",
 		"Linux",
 		"Claude",
-		"opus",
+		"claude-opus-4-1",
 		nil,
 	},
 	{
@@ -242,7 +242,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 opus/4.1-medium claude-code/2.1.45 vscode-wakatime/24.8.0",
 		"Linux",
 		"Claude",
-		"opus",
+		"claude-opus-4-1",
 		nil,
 	},
 	{
@@ -250,7 +250,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5.5-high codex-cli/0.141.0",
 		"Linux",
 		"codex-cli",
-		"gpt",
+		"gpt-5.5",
 		nil,
 	},
 	{
@@ -258,7 +258,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5 github-copilot-cli/1.2.3 copilot/4.5.6",
 		"Linux",
 		"github-copilot-cli",
-		"gpt",
+		"gpt-5",
 		nil,
 	},
 	{
@@ -282,7 +282,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 M/3.0 claude-code/2.1.45",
 		"Linux",
 		"Claude",
-		"M",
+		"m-3.0",
 		nil,
 	},
 	{
@@ -290,7 +290,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 composer/2.5 Cursor/1.105.1",
 		"Linux",
 		"Cursor",
-		"composer",
+		"composer-2.5",
 		nil,
 	},
 	{
@@ -298,7 +298,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 swe/1.5 Windsurf/1.99.3 vscode-wakatime/25.1.1",
 		"Linux",
 		"Windsurf",
-		"swe",
+		"swe-1.5",
 		nil,
 	},
 	{
@@ -306,7 +306,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/3-flash-preview vscode/1.95.3 vscode-wakatime/24.8.0",
 		"Linux",
 		"vscode",
-		"gemini",
+		"gemini-3-flash-preview",
 		nil,
 	},
 	{
@@ -314,7 +314,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/2.0-flash antigravity-cli/1.0.10 antigravity-cli-wakatime/1.0.0",
 		"Linux",
 		"antigravity-cli",
-		"gemini",
+		"gemini-2.0-flash",
 		nil,
 	},
 	{
@@ -322,7 +322,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5.2 opencode-cli/1.0.0",
 		"Linux",
 		"opencode-cli",
-		"gpt",
+		"gpt-5.2",
 		nil,
 	},
 	{
@@ -330,7 +330,7 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 claude-3-5-sonnet/20241022 grok-build/1.0.0",
 		"Linux",
 		"grok-build",
-		"claude-3-5-sonnet",
+		"claude-3-5-sonnet-20241022",
 		nil,
 	},
 	{
@@ -338,7 +338,31 @@ var userAgents = []struct {
 		"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 qwen/3-coder-plus qwen-code-cli/1.0.0",
 		"Linux",
 		"qwen-code-cli",
-		"qwen",
+		"qwen-3-coder-plus",
+		nil,
+	},
+	{
+		// Codex in VS Code (seen in production): the harness is the editor, effort level is dropped from the model
+		"wakatime/v2.26.0 (darwin-25.0.0-arm64) go1.26.6 gpt/6.1-terra-low codex-vscode/0.155.0 Helium/0.14.5.1-0.14.5.1 macos-wakatime/5.28.5",
+		"Macos",
+		"codex-vscode",
+		"gpt-6.1-terra",
+		nil,
+	},
+	{
+		// Claude Code (seen in production)
+		"wakatime/v2.28.4 (darwin-25.0.0-arm64) go1.27.3 opus/5-5 claude-code/2.1.336",
+		"Macos",
+		"Claude",
+		"claude-opus-5-5",
+		nil,
+	},
+	{
+		// Model without a harness token (seen in production)
+		"wakatime/v2.26.0 (darwin-25.0.0-arm64) go1.26.6 nemotron/3-super-120b-a12b OpenClaw Helium/0.14.5.1-0.14.5.1 macos-wakatime/5.28.5",
+		"Macos",
+		"Helium",
+		"nemotron-3-super-120b-a12b",
 		nil,
 	},
 }
@@ -370,27 +394,27 @@ func TestExtractAiModel(t *testing.T) {
 		{
 			"ai heartbeat with model and harness",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 opus/4.1-medium claude-code/2.1.45",
-			"opus",
+			"opus/4.1-medium",
 		},
 		{
 			"ai heartbeat with model harness and IDE plugin",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 opus/4.1-medium claude-code/2.1.45 vscode-wakatime/24.8.0",
-			"opus",
+			"opus/4.1-medium",
 		},
 		{
 			"codex heartbeat with gpt model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5.5-high codex-cli/0.141.0",
-			"gpt",
+			"gpt/5.5-high",
 		},
 		{
 			"copilot CLI with model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5 github-copilot-cli/1.2.3 copilot/4.5.6",
-			"gpt",
+			"gpt/5",
 		},
 		{
 			"MiniMax style single-letter model token",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 M/3.0 claude-code/2.1.45",
-			"M",
+			"M/3.0",
 		},
 		{
 			"AI harness without separate model returns empty",
@@ -415,37 +439,37 @@ func TestExtractAiModel(t *testing.T) {
 		{
 			"cursor heartbeat with model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 composer/2.5 Cursor/1.105.1",
-			"composer",
+			"composer/2.5",
 		},
 		{
 			"windsurf heartbeat with swe model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 swe/1.5 Windsurf/1.99.3 vscode-wakatime/25.1.1",
-			"swe",
+			"swe/1.5",
 		},
 		{
 			"gemini model in vscode",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/3-flash-preview vscode/1.95.3 vscode-wakatime/24.8.0",
-			"gemini",
+			"gemini/3-flash-preview",
 		},
 		{
 			"gemini model in antigravity CLI",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/2.0-flash antigravity-cli/1.0.10 antigravity-cli-wakatime/1.0.0",
-			"gemini",
+			"gemini/2.0-flash",
 		},
 		{
 			"opencode CLI with gpt model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5.2 opencode-cli/1.0.0",
-			"gpt",
+			"gpt/5.2",
 		},
 		{
 			"grok-build with claude model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 claude-3-5-sonnet/20241022 grok-build/1.0.0",
-			"claude-3-5-sonnet",
+			"claude-3-5-sonnet/20241022",
 		},
 		{
 			"qwen-code CLI with qwen model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 qwen/3-coder-plus qwen-code-cli/1.0.0",
-			"qwen",
+			"qwen/3-coder-plus",
 		},
 		{
 			// https://github.com/muety/wakapi/issues/979
@@ -456,7 +480,7 @@ func TestExtractAiModel(t *testing.T) {
 		{
 			"neovim with AI model and wakatime.nvim",
 			"wakatime/v2.7.0 (linux-6.8.0-110-generic-x86_64) go1.25.9 opus/4.1-medium neovim/0.9 wakatime.nvim/12.0.0",
-			"opus",
+			"opus/4.1-medium",
 		},
 	}
 

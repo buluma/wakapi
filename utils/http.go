@@ -141,7 +141,9 @@ func ParsePageParamsWithDefault(r *http.Request, page, size int) *PageParams {
 type ParsedUserAgent struct {
 	OS      string
 	Editor  string
-	AIModel string
+	AIModel string // canonical model id, see NormalizeAIModel
+
+	aiModelFamily string // model family as found in the user agent (e.g. "gpt"), for telling where it was stored as the editor
 }
 
 // ParseUserAgent extracts the operating system, editor and – if present – the
@@ -161,8 +163,9 @@ func ParseUserAgent(ua string) (ParsedUserAgent, error) {
 			strings.HasPrefix(first, "firefox/") ||
 			strings.HasPrefix(first, "edge/") {
 
-			aiModel := extractAiModel(ua, parts)
-			editor := extractEditor(ua, parts, aiModel)
+			aiModelToken := extractAiModel(ua, parts)
+			aiModelFamily, _, _ := strings.Cut(aiModelToken, "/")
+			editor := extractEditor(ua, parts, aiModelFamily)
 			if editor == "KTextEditor" { // special treatment for neovim
 				editor = "kate"
 			}
@@ -188,9 +191,10 @@ func ParseUserAgent(ua string) (ParsedUserAgent, error) {
 			os = condition.Ternary[bool, string](osAllCaps, strings.ToUpper(os), strutil.Capitalize(os))
 
 			return ParsedUserAgent{
-				OS:      os,
-				Editor:  editor,
-				AIModel: aiModel,
+				OS:            os,
+				Editor:        editor,
+				AIModel:       NormalizeAIModel(aiModelToken),
+				aiModelFamily: aiModelFamily,
 			}, nil
 		}
 	}
@@ -269,7 +273,7 @@ func isAiHarness(lowerName string) bool {
 	return aiTools.Contain(lowerName)
 }
 
-func extractEditor(ua string, parts []string, aiModel string) string {
+func extractEditor(ua string, parts []string, aiModelFamily string) string {
 	// Preferably, the editor is reported as a "standalone" token in the UA string, e.g. "vscode/1.95.3" or "GoLand/2019.3.4".
 	// Some editor integrations (e.g. emacs-wakatime), only report the plugin name with a separate editor token, so we try to parse the editor from the plugin name as a fallback.
 	var primaryEditor string
@@ -301,7 +305,7 @@ func extractEditor(ua string, parts []string, aiModel string) string {
 			continue
 		}
 
-		if aiModel != "" && nameLower == strings.ToLower(aiModel) {
+		if aiModelFamily != "" && nameLower == strings.ToLower(aiModelFamily) {
 			continue // skip ai model token so it is not picked as the editor
 		}
 
@@ -325,7 +329,7 @@ func extractEditor(ua string, parts []string, aiModel string) string {
 	)
 }
 
-// extractAiModel returns the AI model name (e.g. "opus", "gpt", "gemini", "composer", "swe", "M") from a user agent string, or an empty string if the user agent does not contain an AI model token.
+// extractAiModel returns the AI model token (e.g. "opus/4.1-medium", "gpt/5.5-high", "gemini/3-flash-preview", "M/3.0") from a user agent string, or an empty string if the user agent does not contain an AI model token.
 //
 // AI session heartbeats that include a model format the user agent by prepending the model (e.g. "opus/4.1-medium", "gpt/5.5-high", "gemini/3-flash-preview") in front of the AI harness or IDE editor token
 // See https://github.com/wakatime/wakatime-cli/blob/cb6c885aa57ec70f55acbb581c25fd3d367db853/pkg/ai/ai.go#L958-L989.
@@ -368,7 +372,7 @@ func extractAiModel(ua string, parts []string) string {
 		return "" // first token is the AI harness itself (e.g. Claude/2.1.118 in PyCharm)
 	}
 
-	return c0Name
+	return candidates[0]
 }
 
 // extractPluginEditor extracts the editor represented by a WakaTime plugin token (e.g., "vscode-wakatime" -> "vscode", "wakatime.nvim" -> "neovim").
