@@ -120,7 +120,30 @@ func TestHeartbeatHandler_Post_Timeliness(t *testing.T) {
 		rec := httptest.NewRecorder()
 
 		heartbeatServiceMock.On("InsertBatch", mock.MatchedBy(func(hbs []*models.Heartbeat) bool {
-			return len(hbs) == 2 && hbs[0].AIModel == "claude-3-5-sonnet" && hbs[1].AIModel == "opus" && hbs[1].Editor == "Claude"
+			return len(hbs) == 2 && hbs[0].AIModel == "claude-3-5-sonnet" && hbs[1].AIModel == "claude-opus-4-1" && hbs[1].Editor == "Claude"
+		})).Return(nil)
+
+		handler.Post(rec, req)
+
+		assert.Equal(t, http.StatusCreated, rec.Code)
+		heartbeatServiceMock.AssertExpectations(t)
+	})
+
+	t.Run("should prefer the user-agent model over a payload model family", func(t *testing.T) {
+		now := time.Now().Unix()
+
+		body := fmt.Sprintf(`[{"entity": "file3.go", "time": %d, "ai_model": "gpt", "user_agent": "wakatime/v2.28.4 (darwin-25.0.0-arm64) go1.27.3 gpt/6.2-sol-medium codex-vscode/0.174.0"}]`, now)
+		req := httptest.NewRequest(http.MethodPost, "/heartbeats", bytes.NewBufferString(body))
+
+		sharedData := config.NewSharedData()
+		ctx := context.WithValue(req.Context(), config.KeySharedData, sharedData)
+		req = req.WithContext(ctx)
+		routeutils.SetPrincipal(req, user)
+
+		rec := httptest.NewRecorder()
+
+		heartbeatServiceMock.On("InsertBatch", mock.MatchedBy(func(hbs []*models.Heartbeat) bool {
+			return len(hbs) == 1 && hbs[0].AIModel == "gpt-6.2-sol" && hbs[0].Editor == "codex-vscode"
 		})).Return(nil)
 
 		handler.Post(rec, req)

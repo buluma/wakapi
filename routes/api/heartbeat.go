@@ -113,7 +113,8 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 		if hb.Machine != "" {
 			machineName = hb.Machine
 		}
-		if hb.AIModel != "" {
+		// a model family alone in the payload (e.g. "gpt") must not hide the specific model found in the user agent
+		if hb.AIModel != "" && (aiModel == "" || utils.IsSpecificAIModel(hb.AIModel)) {
 			aiModel = hb.AIModel
 		}
 
