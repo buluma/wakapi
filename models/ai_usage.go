@@ -14,19 +14,19 @@ var (
 	otherAIFamilyM = regexp.MustCompile(`^m\d*([^a-z0-9]|$)`)
 )
 
-// CountsAsAIUsage reports whether AI telemetry counts in AI metrics. The family comes from the AI
-// model or, without one, from the editor, which agents such as Gemini report under their own name.
+// CountsAsAIUsage reports whether AI telemetry counts in AI metrics. A known AI model decides on
+// its own: only Claude and GPT families count, so every other model id (including ones not listed
+// here, like gemma-4-31b-it or the open-weight gpt-oss-120b) is left out. Without a model, the
+// family comes from the editor, which agents such as Gemini report under their own name.
 // Families match by prefix, so canonical ids like claude-opus-5-5 or deepseek-4-flash-free work too.
 // Usage without an identifiable model, such as Zed or a browser, is kept.
 func CountsAsAIUsage(aiModel, editor string) bool {
-	name := strings.ToLower(strings.TrimSpace(aiModel))
-	if name == "" {
-		name = strings.ToLower(strings.TrimSpace(editor))
+	if model := strings.ToLower(strings.TrimSpace(aiModel)); model != "" && model != "unknown" {
+		return isCountedAIFamily(model)
 	}
-	for _, family := range countedAIFamilies {
-		if strings.HasPrefix(name, family) {
-			return true
-		}
+	name := strings.ToLower(strings.TrimSpace(editor))
+	if isCountedAIFamily(name) {
+		return true
 	}
 	for _, family := range otherAIFamilies {
 		if strings.HasPrefix(name, family) {
@@ -34,6 +34,18 @@ func CountsAsAIUsage(aiModel, editor string) bool {
 		}
 	}
 	return !otherAIFamilyM.MatchString(name)
+}
+
+func isCountedAIFamily(name string) bool {
+	if strings.HasPrefix(name, "gpt-oss") { // OpenAI's open-weight models, run on free tiers
+		return false
+	}
+	for _, family := range countedAIFamilies {
+		if strings.HasPrefix(name, family) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *Heartbeat) CountsAsAIUsage() bool {

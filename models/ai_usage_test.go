@@ -28,7 +28,7 @@ func TestCountsAsAIUsage(t *testing.T) {
 		{"", "Helium", true},
 		{"", "", true},
 		{"  ", "VS Code", true},
-		{"Unattributed", "", true},
+		{"unknown", "Zed", true},
 		// Other families are left out, by model or, without one, by editor.
 		{"", "Gemini", false},
 		{"gemini-3-pro", "Zed", false},
@@ -45,6 +45,16 @@ func TestCountsAsAIUsage(t *testing.T) {
 		{"", "Opencode-cli", false},
 		// The model decides when it is set, whatever the editor.
 		{"claude-opus-5-5", "Opencode-cli", true},
+		// Any other model id is left out, even when its family is not listed (WAKA-119 ids from prod).
+		{"gemma-4-31b-it", "Helium", false},
+		{"ling-3.0-flash-fin:free", "Opencode-cli", false},
+		{"oss-120b:free", "Ghostty", false},
+		{"grok-4.6", "Grok-build", false},
+		{"llama-3.1-nemotron-ultra-253b-v1", "Helium", false},
+		{"github-copilot-0.50.1", "Copilot", false},
+		{"xs.-2:free", "Helium", false},
+		{"gpt-oss-120b", "Antigravity-cli", false},
+		{"m-2.5-free", "Helium", false},
 		// Families only match from the start of a name.
 		{"", "Mstep", true},
 		{"", "Macvim", true},
