@@ -13,6 +13,12 @@
         <dt>Tokens <span class="project-rollup-hint">input / cached / output</span></dt>
         <dd>{{ comma .AIInputTokens "" }} / {{ comma .AICachedInputTokens "" }} / {{ comma .AIOutputTokens "" }}</dd>
     </div>
+    {{ if .Cost.HasTokens }}
+    <div class="project-rollup-wide">
+        <dt>Estimated AI cost <span class="project-rollup-hint">USD</span></dt>
+        <dd>{{ if .Cost.Priced }}{{ .Cost }}{{ if not .Cost.FullyPriced }} <span class="project-rollup-partial">Partial: {{ .Cost.Coverage }} of tokens priced</span>{{ end }}{{ else }}<span class="project-rollup-unavailable">Unpriced</span>{{ end }}</dd>
+    </div>
+    {{ end }}
 </dl>
 <details class="project-rollup-details">
     <summary>Prompt and token details</summary>
@@ -25,6 +31,34 @@
         <div><dt>Tokens per session</dt><dd>{{ .TokensPerSession }}</dd></div>
     </dl>
 </details>
+{{ if .Cost.HasTokens }}
+<details class="project-rollup-details">
+    <summary>Cost estimate details</summary>
+    <dl class="project-rollup">
+        <div><dt>Est. cost per prompt</dt><dd>{{ .CostPerPrompt.USD }}</dd></div>
+        <div><dt>Est. cost per session</dt><dd>{{ .CostPerSession.USD }}</dd></div>
+        <div class="project-rollup-wide"><dt>Est. cost per AI line change <span class="project-rollup-hint">lines from heartbeats naming their model</span></dt><dd>{{ .CostPerAILine.USD }}</dd></div>
+        {{ if not .Cost.FullyPriced }}<p class="project-rollup-wide project-rollup-hint">Averages need every token priced.</p>{{ end }}
+    </dl>
+    {{ with .ModelCostList }}
+    <ul class="project-rollup-models" aria-label="Estimated cost by model">
+        {{ range . }}
+        <li>
+            <span class="project-rollup-model">{{ .Model }}</span>
+            <span>{{ if .Priced }}{{ .AICost }}{{ if not .FullyPriced }} <span class="project-rollup-partial">{{ .Coverage }} priced</span>{{ end }}{{ else }}<span class="project-rollup-unavailable">Unpriced</span>{{ end }}{{ if .CostPerAILine.Valid }} <span class="project-rollup-hint">{{ .CostPerAILine.USD }} / line</span>{{ end }}</span>
+        </li>
+        {{ end }}
+    </ul>
+    {{ end }}
+    {{ if or .Cost.NoRateTokens .Cost.NoCacheSplitTokens }}
+    <ul class="project-rollup-notes">
+        {{ if .Cost.NoRateTokens }}<li>{{ comma .Cost.NoRateTokens "" }} tokens unpriced: no model or no Oh My CPA rate for it.</li>{{ end }}
+        {{ if .Cost.NoCacheSplitTokens }}<li>{{ comma .Cost.NoCacheSplitTokens "" }} tokens unpriced: sent without a cached input split.</li>{{ end }}
+    </ul>
+    {{ end }}
+    <p class="project-rollup-hint">Estimated at the Oh My CPA rate in effect when each heartbeat was sent. Base rates only: heartbeats carry no per-request prompt size, so long-context rates are not applied. Cached input is priced at the cache read rate; Claude cache writes count as input.</p>
+</details>
+{{ end }}
 {{ else }}
 <p class="project-rollup-empty">No AI activity recorded</p>
 {{ end }}

@@ -10,6 +10,7 @@ type ProjectRollupService struct {
 	heartbeatService IHeartbeatService
 	summaryService   ISummaryService
 	aliasService     IAliasService
+	rates            *models.AIRates
 }
 
 func NewProjectRollupService(heartbeatService IHeartbeatService, summaryService ISummaryService, aliasService IAliasService) *ProjectRollupService {
@@ -17,6 +18,7 @@ func NewProjectRollupService(heartbeatService IHeartbeatService, summaryService 
 		heartbeatService: heartbeatService,
 		summaryService:   summaryService,
 		aliasService:     aliasService,
+		rates:            models.DefaultAIRates(),
 	}
 }
 
@@ -29,7 +31,7 @@ func (srv *ProjectRollupService) Get(from, to time.Time, user *models.User, proj
 	if err != nil {
 		return nil, err
 	}
-	activity, err := srv.heartbeatService.GetProjectAIActivity(from, to, user)
+	activity, err := srv.heartbeatService.GetProjectAIActivity(from, to, user, srv.rates.Changes())
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +48,7 @@ func (srv *ProjectRollupService) Get(from, to time.Time, user *models.User, proj
 			return project
 		}
 		return name
-	})
+	}, srv.rates)
 	if projects != nil {
 		wanted := make(map[string]*models.ProjectRollup, len(projects))
 		for _, project := range projects {
