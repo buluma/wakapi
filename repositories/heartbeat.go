@@ -250,31 +250,75 @@ func (r *HeartbeatRepository) GetAllWithinByFilters(from, to time.Time, user *mo
 	return heartbeats, nil
 }
 
+// aiFamilyGroup keys sums by AI model and editor, so callers can leave out other AI families than
+// Claude and GPT with models.CountsAsAIUsage, as the AI report and Projects rollup do.
+const aiFamilyGroup = "TRIM(COALESCE(ai_model, '')), TRIM(COALESCE(editor, ''))"
+
+// GetAICodingStats sums AI telemetry per AI model and editor in the database and adds up the rows
+// that count as AI usage. Human line changes of other AI families' heartbeats are left out with them.
 func (r *HeartbeatRepository) GetAICodingStats(from, to time.Time, user *models.User, filterMap map[string][]string) (models.AICodingStats, error) {
-	var stats models.AICodingStats
+	var groups []struct {
+		AIModel string
+		Editor  string
+		models.AICodingStats
+	}
 	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
 	err := filteredQuery(q, filterMap).Select(`
+		TRIM(COALESCE(ai_model, '')) AS ai_model,
+		TRIM(COALESCE(editor, '')) AS editor,
 		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
 		COALESCE(SUM(human_line_changes), 0) AS human_line_changes,
 		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports,
 		COALESCE(SUM(ai_input_tokens), 0) AS ai_input_tokens,
 		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
 		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens
-	`).Scan(&stats).Error
+	`).Group(aiFamilyGroup).Scan(&groups).Error
+	var stats models.AICodingStats
+	for _, group := range groups {
+		if models.CountsAsAIUsage(group.AIModel, group.Editor) {
+			stats.Add(group.AICodingStats)
+		}
+	}
 	return stats, err
 }
 
+// GetAILineChangesByModel sums line changes per AI model, leaving out heartbeats of other AI families
+// than Claude and GPT, human line changes included, as GetAICodingStats does.
 func (r *HeartbeatRepository) GetAILineChangesByModel(from, to time.Time, user *models.User) ([]models.AILineChangesByModel, error) {
-	var changes []models.AILineChangesByModel
+	var groups []struct {
+		Editor string
+		models.AILineChangesByModel
+	}
 	q := r.queryAddTimeFilterBetween(r.db.Model(&models.Heartbeat{}).Where("user_id = ?", user.ID), from, to)
 	err := q.Where("(ai_line_changes <> 0 OR human_line_changes <> 0)").Select(`
 		TRIM(COALESCE(ai_model, '')) AS ai_model,
+		TRIM(COALESCE(editor, '')) AS editor,
 		COALESCE(SUM(ai_line_changes), 0) AS ai_line_changes,
 		COALESCE(SUM(human_line_changes), 0) AS human_line_changes,
 		COUNT(CASE WHEN ai_line_changes <> 0 THEN 1 END) AS ai_reports,
 		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports
-	`).Group("TRIM(COALESCE(ai_model, ''))").Scan(&changes).Error
-	return changes, err
+	`).Group(aiFamilyGroup).Scan(&groups).Error
+	if err != nil {
+		return nil, err
+	}
+	var changes []models.AILineChangesByModel
+	byModel := make(map[string]int)
+	for _, group := range groups {
+		if !models.CountsAsAIUsage(group.AIModel, group.Editor) {
+			continue
+		}
+		i, ok := byModel[group.AIModel]
+		if !ok {
+			i = len(changes)
+			byModel[group.AIModel] = i
+			changes = append(changes, models.AILineChangesByModel{AIModel: group.AIModel})
+		}
+		changes[i].AILineChanges += group.AILineChanges
+		changes[i].HumanLineChanges += group.HumanLineChanges
+		changes[i].AIReports += group.AIReports
+		changes[i].HumanReports += group.HumanReports
+	}
+	return changes, nil
 }
 
 // GetProjectAIActivity sums AI telemetry per stored project, AI session, AI model, editor and AI rate period

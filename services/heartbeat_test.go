@@ -331,3 +331,30 @@ func (suite *HeartbeatServiceTestSuite) TestApplyProjectRulesWithoutRules() {
 	suite.Zero(updated)
 	suite.HeartbeatRepository.AssertNotCalled(suite.T(), "GetEntitiesWithoutProject", mock.Anything)
 }
+
+// With language mappings, the summary AI card sums streamed heartbeats and applies the same AI usage
+// rule as the database path.
+func (suite *HeartbeatServiceTestSuite) TestGetAICodingStatsWithLanguageMappingsCountsOnlyClaudeAndGPT() {
+	from, to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	languageMappings := new(mocks.LanguageMappingServiceMock)
+	languageMappings.On("ResolveByUser", suite.user.ID).Return(map[string]string{"tpl": "Go"}, nil)
+	sut := NewHeartbeatService(suite.HeartbeatRepository, languageMappings, suite.ProjectRuleService)
+
+	heartbeats := make(chan *models.Heartbeat, 5)
+	for _, hb := range []*models.Heartbeat{
+		{Entity: "a.go", Language: "Go", AIModel: "claude-opus-5-5", AILineChanges: 10, AIInputTokens: 100},
+		{Entity: "b.go", Language: "Go", AIModel: "gpt-6.1", AILineChanges: -3, AIOutputTokens: 5},
+		{Entity: "c.go", Language: "Go", AIModel: "gemini-3.1-flash-lite", AILineChanges: 40, AIInputTokens: 900},
+		{Entity: "d.go", Language: "Go", Editor: "Nemotron", AILineChanges: 20},
+		{Entity: "e.tpl", Editor: "Zed", HumanLineChanges: 6},
+	} {
+		heartbeats <- hb
+	}
+	close(heartbeats)
+	suite.HeartbeatRepository.On("StreamWithinByFilters", from, to, suite.user, mock.Anything).Return(heartbeats, nil).Once()
+
+	stats, err := sut.GetAICodingStats(from, to, suite.user, models.NewFiltersWith(models.SummaryLanguage, "Go"))
+
+	suite.Require().NoError(err)
+	suite.Equal(models.AICodingStats{AILineChanges: 7, HumanLineChanges: 6, HumanReports: 1, AIInputTokens: 100, AIOutputTokens: 5}, stats)
+}
