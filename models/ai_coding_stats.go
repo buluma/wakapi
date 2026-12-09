@@ -29,6 +29,15 @@ func (s *AICodingStats) AddHeartbeat(hb *Heartbeat) {
 	s.AIOutputTokens += int64(hb.AIOutputTokens)
 }
 
+func (s *AICodingStats) Add(other AICodingStats) {
+	s.AILineChanges += other.AILineChanges
+	s.HumanLineChanges += other.HumanLineChanges
+	s.HumanReports += other.HumanReports
+	s.AIInputTokens += other.AIInputTokens
+	s.AICachedInputTokens += other.AICachedInputTokens
+	s.AIOutputTokens += other.AIOutputTokens
+}
+
 // AILineChangesByModel tracks whether each source reported line changes even when the net change is zero.
 type AILineChangesByModel struct {
 	AIModel          string

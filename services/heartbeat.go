@@ -376,7 +376,7 @@ func (srv *HeartbeatService) GetAICodingStats(from, to time.Time, user *models.U
 			var stats models.AICodingStats
 			for hb := range heartbeats {
 				hb.Augment(mappings)
-				if filters.Language.MatchAny(hb.Language) {
+				if filters.Language.MatchAny(hb.Language) && hb.CountsAsAIUsage() {
 					stats.AddHeartbeat(hb)
 				}
 			}

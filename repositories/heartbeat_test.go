@@ -233,11 +233,11 @@ func (suite *HeartbeatRepositoryTestSuite) TestAILineChangesByModel() {
 		model     string
 		ai, human int
 	}{
-		{from, " model-a ", 8, 0},
-		{from.Add(time.Minute), "model-a", -8, 0},
+		{from, " claude-sonnet-5-5 ", 8, 0},
+		{from.Add(time.Minute), "claude-sonnet-5-5", -8, 0},
 		{from.Add(2 * time.Minute), "", 0, -3},
-		{from.Add(3 * time.Minute), "model-b", 0, 0},
-		{to, "model-b", 10, 12},
+		{from.Add(3 * time.Minute), "gpt-6.1", 0, 0},
+		{to, "gpt-6.1", 10, 12},
 	} {
 		hb := &models.Heartbeat{
 			UserID: suite.TestUser.ID, Time: models.CustomTime(sample.at), CreatedAt: models.CustomTime(sample.at),
@@ -252,8 +252,61 @@ func (suite *HeartbeatRepositoryTestSuite) TestAILineChangesByModel() {
 	suite.Require().NoError(err)
 	suite.ElementsMatch([]models.AILineChangesByModel{
 		{HumanLineChanges: -3, HumanReports: 1},
-		{AIModel: "model-a", AIReports: 2},
+		{AIModel: "claude-sonnet-5-5", AIReports: 2},
 	}, rows)
+}
+
+// The summary AI card, Insights line counts, AI report and Projects rollup count the same heartbeats:
+// Claude, GPT and usage without a model, but not other model ids or editor-only families.
+func (suite *HeartbeatRepositoryTestSuite) TestAIUsageRuleAgreesAcrossViews() {
+	from := suite.TestStartTime.Add(500 * time.Hour)
+	to := from.Add(time.Hour)
+	var stored []*models.Heartbeat
+	for i, hb := range []models.Heartbeat{
+		{AIModel: "claude-opus-5-5", Editor: "Claude Code", AISession: "c1", AILineChanges: 10, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9},
+		{AIModel: "gpt-6.1", Editor: "Codex", AISession: "g1", AILineChanges: -3, AIInputTokens: 50, AIOutputTokens: 5},
+		{AIModel: "gemini-3.1-flash-lite", Editor: "opencode", AISession: "x1", AILineChanges: 40, HumanLineChanges: 7, AIInputTokens: 900, AIOutputTokens: 90},
+		{Editor: "Nemotron", AISession: "n1", AILineChanges: 20, AIInputTokens: 300, AIOutputTokens: 30},
+		{Editor: "Zed", HumanLineChanges: 6},
+	} {
+		at := models.CustomTime(from.Add(time.Duration(i) * time.Minute))
+		hb.UserID, hb.Project, hb.Category, hb.Entity, hb.Time, hb.CreatedAt = suite.TestUser.ID, "app", "ai coding", fmt.Sprintf("rule-%d", i), at, at
+		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
+		stored = append(stored, &hb)
+	}
+	want := models.AICodingStats{AILineChanges: 7, HumanLineChanges: 6, HumanReports: 1, AIInputTokens: 150, AICachedInputTokens: 40, AIOutputTokens: 14}
+	repo := NewHeartbeatRepository(suite.TestDb)
+
+	card, err := repo.GetAICodingStats(from, to, suite.TestUser, nil)
+	suite.Require().NoError(err)
+	suite.Equal(want, card)
+	card, err = repo.GetAICodingStats(from, to, suite.TestUser, map[string][]string{"project": {"app"}})
+	suite.Require().NoError(err)
+	suite.Equal(want, card)
+
+	changes, err := repo.GetAILineChangesByModel(from, to, suite.TestUser)
+	suite.Require().NoError(err)
+	suite.ElementsMatch([]models.AILineChangesByModel{
+		{AIModel: "claude-opus-5-5", AILineChanges: 10, AIReports: 1},
+		{AIModel: "gpt-6.1", AILineChanges: -3, AIReports: 1},
+		{HumanLineChanges: 6, HumanReports: 1},
+	}, changes)
+
+	report, err := models.NewAIReport(from, to, func(yield func(*models.Heartbeat, error) bool) {
+		for _, hb := range stored {
+			if !yield(hb, nil) {
+				return
+			}
+		}
+	})
+	suite.Require().NoError(err)
+	suite.Equal(want, report.AICodingStats)
+
+	activity, err := repo.GetProjectAIActivity(from, to, suite.TestUser, nil, nil)
+	suite.Require().NoError(err)
+	rollup := models.NewProjectRollups(nil, activity, func(project string) string { return project }, nil).Get("app")
+	suite.Require().NotNil(rollup)
+	suite.Equal(want, rollup.AICodingStats)
 }
 
 func (suite *HeartbeatRepositoryTestSuite) TestDurationHeartbeatProjection() {
