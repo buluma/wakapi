@@ -85,6 +85,13 @@ func TestMetricFormatting(t *testing.T) {
 	assert.Equal(t, "3", Metric{3, true}.String())
 	assert.Equal(t, "58.8", Metric{58.75, true}.String())
 	assert.Equal(t, "12,346", Metric{12345.6, true}.String())
+	// Small non-zero figures keep two significant digits instead of rounding to 0.
+	assert.Equal(t, "0.036", Metric{20.0 / 560, true}.String())
+	assert.Equal(t, "0.5", Metric{0.5, true}.String())
+	assert.Equal(t, "0.96", Metric{0.9649, true}.String())
+	assert.Equal(t, "1", Metric{0.999, true}.String())
+	assert.Equal(t, "0.0012", Metric{0.00123, true}.String())
+	assert.Equal(t, "<0.000001", Metric{1e-9, true}.String())
 	assert.Equal(t, "75%", Metric{74.6, true}.Percent())
 }
 
@@ -94,20 +101,23 @@ func TestProjectRollup_SessionMetrics(t *testing.T) {
 		{Project: "p", AISession: "b", Prompts: 2, PromptChars: 50, AIOutputTokens: 20},
 		{Project: "p", AISession: "c", Prompts: 6, PromptChars: 600, AICachedInputTokens: 60},
 		{Project: "p", AISession: "d", Prompts: 9, PromptChars: 90},
+		// Sessions that record no prompts, like browser chats, are left out of per-session prompt figures.
+		{Project: "p", AISession: "e", AIOutputTokens: 10},
 		// Prompts outside a session count toward prompt totals but not per-session figures.
 		{Project: "p", Prompts: 2, PromptChars: 160, AIInputTokens: 10},
 	}, lowerAlias, nil)
 	p := rollups.Get("p")
 	require.NotNil(t, p)
 
-	assert.Equal(t, 4, p.SessionCount())
+	assert.Equal(t, 5, p.SessionCount())
+	assert.Equal(t, 4, p.SessionsWithPrompts())
 	assert.Equal(t, Metric{4.5, true}, p.AveragePromptsPerSession())
 	assert.Equal(t, Metric{4, true}, p.MedianPromptsPerSession())
 	assert.Equal(t, Metric{1000.0 / 20, true}, p.AveragePromptLength())
 	// Session means are 100, 25, 100 and 10.
 	assert.Equal(t, Metric{58.75, true}, p.AveragePromptLengthPerSession())
-	assert.Equal(t, Metric{100.0 / 20, true}, p.TokensPerPrompt())
-	assert.Equal(t, Metric{90.0 / 4, true}, p.TokensPerSession())
+	assert.Equal(t, Metric{110.0 / 20, true}, p.TokensPerPrompt())
+	assert.Equal(t, Metric{100.0 / 5, true}, p.TokensPerSession())
 
 	odd := NewProjectRollups(nil, []ProjectAIActivity{
 		{Project: "q", AISession: "a", Prompts: 5},
@@ -115,6 +125,13 @@ func TestProjectRollup_SessionMetrics(t *testing.T) {
 		{Project: "q", AISession: "c", Prompts: 3},
 	}, lowerAlias, nil).Get("q")
 	assert.Equal(t, Metric{3, true}, odd.MedianPromptsPerSession())
+
+	noPrompts := NewProjectRollups(nil, []ProjectAIActivity{
+		{Project: "r", AISession: "a", AIInputTokens: 10},
+	}, lowerAlias, nil).Get("r")
+	assert.Equal(t, 0, noPrompts.SessionsWithPrompts())
+	assert.False(t, noPrompts.AveragePromptsPerSession().Valid)
+	assert.False(t, noPrompts.MedianPromptsPerSession().Valid)
 
 	var empty ProjectRollup
 	assert.False(t, empty.AveragePromptsPerSession().Valid)

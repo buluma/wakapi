@@ -74,7 +74,9 @@ func TestProjectsPageShowsRollup(t *testing.T) {
 	}{
 		{name: "rollup", rollup: &projectRollupServiceStub{rollups: measured},
 			want: []string{`class="project-card-time"`, "1 hrs 30 mins", "75%", "Prompt and token details", "No AI activity recorded", "AI activity without a project",
-				"Estimated AI cost", "$12.00", "Partial: cache reads not reported", "Cost estimate details", "gpt-6.2-sol", "priced without cache reads", "Unpriced", "long-context rates are not applied"}},
+				"Estimated AI cost", "$12.00", "Partial: cache reads not reported", "Cost estimate details", "gpt-6.2-sol", "priced without cache reads", "Unpriced", "long-context rates are not applied",
+				"Avg. prompts per session with prompts", `Est. cost per AI line change</dt>`, "Counts only lines from heartbeats that name their model."},
+			unwanted: []string{"lines from heartbeats naming their model"}},
 		{name: "rollup failure keeps the projects", rollup: &projectRollupServiceStub{err: errors.New("query failed")},
 			want: []string{"app", "quiet", "temporarily unavailable"}, unwanted: []string{`class="project-card-time"`}},
 	} {

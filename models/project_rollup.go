@@ -50,13 +50,23 @@ type Metric struct {
 }
 
 // String shows the figure with up to one decimal, whole numbers from 100 with thousands separators,
-// or a dash when it was not recorded.
+// figures below 1 with two significant digits, so 20 prompts over 560 sessions reads 0.036 rather
+// than 0, or a dash when it was not recorded.
 func (m Metric) String() string {
 	if !m.Valid {
 		return "–"
 	}
-	if math.Abs(m.Value) >= 100 {
+	abs := math.Abs(m.Value)
+	if abs >= 100 {
 		return formatter.Comma(int64(math.Round(m.Value)), "")
+	}
+	if abs > 0 && abs < 1 {
+		if abs < 0.000001 {
+			return "<0.000001"
+		}
+		decimals := min(1-int(math.Floor(math.Log10(abs))), 6)
+		formatted := strings.TrimRight(strconv.FormatFloat(m.Value, 'f', decimals, 64), "0")
+		return strings.TrimSuffix(formatted, ".")
 	}
 	return strings.TrimSuffix(strconv.FormatFloat(m.Value, 'f', 1, 64), ".0")
 }
@@ -166,18 +176,35 @@ func (r ProjectRollup) sessionTotals() (prompts, tokens int64) {
 	return prompts, tokens
 }
 
-func (r ProjectRollup) AveragePromptsPerSession() Metric {
-	prompts, _ := r.sessionTotals()
-	return ratio(float64(prompts), float64(len(r.Sessions)))
+// SessionsWithPrompts counts the sessions that recorded at least one prompt. Per-session prompt
+// figures only count these, because some tools, like browser chats, never report prompts and would
+// otherwise pull the figures towards 0.
+func (r ProjectRollup) SessionsWithPrompts() int {
+	var sessions int
+	for _, session := range r.Sessions {
+		if session.Prompts > 0 {
+			sessions++
+		}
+	}
+	return sessions
 }
 
+// AveragePromptsPerSession averages the prompts of sessions with prompts, see SessionsWithPrompts.
+func (r ProjectRollup) AveragePromptsPerSession() Metric {
+	prompts, _ := r.sessionTotals()
+	return ratio(float64(prompts), float64(r.SessionsWithPrompts()))
+}
+
+// MedianPromptsPerSession is the median over sessions with prompts, see SessionsWithPrompts.
 func (r ProjectRollup) MedianPromptsPerSession() Metric {
-	if len(r.Sessions) == 0 {
-		return Metric{}
-	}
 	counts := make([]int64, 0, len(r.Sessions))
 	for _, session := range r.Sessions {
-		counts = append(counts, session.Prompts)
+		if session.Prompts > 0 {
+			counts = append(counts, session.Prompts)
+		}
+	}
+	if len(counts) == 0 {
+		return Metric{}
 	}
 	slices.Sort(counts)
 	middle := len(counts) / 2

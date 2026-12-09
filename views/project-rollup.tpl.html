@@ -23,10 +23,11 @@
 <details class="project-rollup-details">
     <summary>Prompt and token details</summary>
     <dl class="project-rollup">
-        <div><dt>Avg. prompts per session</dt><dd>{{ .AveragePromptsPerSession }}</dd></div>
-        <div><dt>Median prompts per session</dt><dd>{{ .MedianPromptsPerSession }}</dd></div>
+        <div><dt>Sessions with prompts</dt><dd>{{ .SessionsWithPrompts }} <span class="project-rollup-hint">of {{ .SessionCount }}</span></dd></div>
+        <div><dt>Avg. prompts per session with prompts</dt><dd>{{ .AveragePromptsPerSession }}</dd></div>
+        <div><dt>Median prompts per session with prompts</dt><dd>{{ .MedianPromptsPerSession }}</dd></div>
         <div><dt>Avg. prompt length</dt><dd>{{ .AveragePromptLength }} <span class="project-rollup-hint">chars</span></dd></div>
-        <div><dt>Avg. prompt length per session</dt><dd>{{ .AveragePromptLengthPerSession }} <span class="project-rollup-hint">chars</span></dd></div>
+        <div><dt>Avg. prompt length per session with prompts</dt><dd>{{ .AveragePromptLengthPerSession }} <span class="project-rollup-hint">chars</span></dd></div>
         <div><dt>Tokens per prompt</dt><dd>{{ .TokensPerPrompt }}</dd></div>
         <div><dt>Tokens per session</dt><dd>{{ .TokensPerSession }}</dd></div>
     </dl>
@@ -37,7 +38,7 @@
     <dl class="project-rollup">
         <div><dt>Est. cost per prompt</dt><dd>{{ .CostPerPrompt.USD }}</dd></div>
         <div><dt>Est. cost per session</dt><dd>{{ .CostPerSession.USD }}</dd></div>
-        <div class="project-rollup-wide"><dt>Est. cost per AI line change <span class="project-rollup-hint">lines from heartbeats naming their model</span></dt><dd>{{ .CostPerAILine.USD }}</dd></div>
+        <div class="project-rollup-wide"><dt>Est. cost per AI line change</dt><dd>{{ .CostPerAILine.USD }} <span class="project-rollup-hint project-rollup-note">Counts only lines from heartbeats that name their model.</span></dd></div>
         {{ if not .Cost.FullyPriced }}<p class="project-rollup-wide project-rollup-hint">Averages need every token priced.</p>{{ end }}
     </dl>
     {{ with .ModelCostList }}
