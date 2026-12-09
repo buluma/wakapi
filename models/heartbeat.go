@@ -77,6 +77,7 @@ type Heartbeat struct {
 	AIInputTokens       int        `json:"ai_input_tokens,omitempty" hash:"ignore"`
 	AIOutputTokens      int        `json:"ai_output_tokens,omitempty" hash:"ignore"`
 	AICachedInputTokens int        `json:"ai_cached_input_tokens,omitempty" hash:"ignore"`
+	AICacheWriteTokens  *int       `json:"ai_cache_write_tokens,omitempty" hash:"ignore"` // NULL when not reported: older clients count Claude cache writes as input
 	AIPromptLength      int        `json:"ai_prompt_length,omitempty" hash:"ignore"`
 	HumanLineChanges    int        `json:"human_line_changes,omitempty" hash:"ignore"`
 	HumanFollowUp       *bool      `json:"human_follow_up,omitempty" hash:"ignore"`

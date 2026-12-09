@@ -158,7 +158,7 @@ func telemetryFixtures() []*models.Heartbeat {
 			Project: "repo", Time: at, CreatedAt: at, UserAgent: "wakatime/v1.0 (darwin) go1.27 claude-code/1.0",
 			Lines: 120, LineNo: 7, CursorPos: 42, LineAdditions: 5, LineDeletions: 2,
 			AILineChanges: 12, AISession: " Session-ID/42 ", AIInputTokens: 728, AIOutputTokens: 436,
-			AICachedInputTokens: 51000, AIPromptLength: 40, HumanLineChanges: 3,
+			AICachedInputTokens: 51000, AICacheWriteTokens: new(900), AIPromptLength: 40, HumanLineChanges: 3,
 		},
 		{
 			UserID: "user1", Entity: "/repo/main.go", Type: models.HeartbeatTypeFile, Category: "coding",

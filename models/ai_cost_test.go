@@ -13,12 +13,13 @@ var (
 	rateChange = rateStart.AddDate(0, 0, 3)
 )
 
-// testRates price claude-opus-5-5 at $4 / $20 / $0.20 per 1M prompt / completion / cache read tokens,
-// doubling the prompt rate at rateChange, and gpt-6.2-sol at $2 / $10 / $0.10 with a 1.5 multiplier.
+// testRates price claude-opus-5-5 at $4 / $20 / $0.20 / $5 per 1M prompt / completion / cache read /
+// cache write tokens, doubling the prompt rate at rateChange, and gpt-6.2-sol at $2 / $10 / $0.10 with
+// a 1.5 multiplier.
 func testRates() *AIRates {
 	return NewAIRates([]AIModelRate{
-		{Model: "claude-opus-5-5", EffectiveFromMs: rateStart.UnixMilli(), Available: true, Prompt: 4, Completion: 20, CacheRead: 0.2, Multiplier: 1},
-		{Model: "claude-opus-5-5", EffectiveFromMs: rateChange.UnixMilli(), Available: true, Prompt: 8, Completion: 20, CacheRead: 0.2, Multiplier: 1},
+		{Model: "claude-opus-5-5", EffectiveFromMs: rateStart.UnixMilli(), Available: true, Prompt: 4, Completion: 20, CacheRead: 0.2, CacheWrite: 5, Multiplier: 1},
+		{Model: "claude-opus-5-5", EffectiveFromMs: rateChange.UnixMilli(), Available: true, Prompt: 8, Completion: 20, CacheRead: 0.2, CacheWrite: 5, Multiplier: 1},
 		{Model: "gpt-6.2-sol", EffectiveFromMs: rateStart.UnixMilli(), Available: true, Prompt: 2, Completion: 10, CacheRead: 0.1, Multiplier: 1.5},
 		// Removed from Oh My CPA, which keeps the last available rate.
 		{Model: "gpt-6.2-sol", EffectiveFromMs: rateChange.UnixMilli(), Available: false, Prompt: 99, Completion: 99, CacheRead: 99, Multiplier: 1},
@@ -99,6 +100,42 @@ func TestPriceAIActivity(t *testing.T) {
 	assert.Equal(t, int64(600_000), cost.NoCacheSplitTokens)
 	assert.Equal(t, "100%", cost.Coverage())
 	assert.False(t, cost.FullyPriced())
+}
+
+func TestPriceAIActivity_CacheWrites(t *testing.T) {
+	rates := testRates()
+
+	// Cache writes are priced at their own rate: 1M × $4 + 2M × $5 + 3M × $0.20 + 0.5M × $20.
+	written := usage("claude-opus-5-5", rateStart, 1_000_000, 3_000_000, 500_000)
+	written.AICacheWriteTokens = 2_000_000
+	cost := PriceAIActivity(written, rates)
+	assert.InDelta(t, 24.6, cost.USD, 1e-9)
+	assert.Equal(t, AICost{USD: cost.USD, Tokens: 6_500_000, PricedTokens: 6_500_000}, cost)
+	assert.True(t, cost.FullyPriced())
+
+	// Older Claude heartbeats without the field carry cache writes inside input, priced at the input
+	// rate, and are counted so the note can say so.
+	old := usage("claude-opus-5-5", rateStart, 1_000_000, 3_000_000, 500_000)
+	old.CacheWritesInInputTokens = 1_000_000
+	cost = PriceAIActivity(old, rates)
+	assert.InDelta(t, 14.6, cost.USD, 1e-9)
+	assert.Equal(t, int64(1_000_000), cost.CacheWritesInInputTokens)
+	assert.True(t, cost.FullyPriced(), "cache writes in input are priced, only at the input rate")
+
+	// Producers without cache writes, like Codex, never send the field: nothing to note.
+	gpt := usage("gpt-6.2-sol", rateStart, 1_000_000, 0, 0)
+	gpt.CacheWritesInInputTokens = 1_000_000
+	assert.Zero(t, PriceAIActivity(gpt, rates).CacheWritesInInputTokens)
+}
+
+func TestProjectRollup_CacheWriteTokens(t *testing.T) {
+	written := usage("claude-opus-5-5", rateStart, 10, 30, 5)
+	written.AICacheWriteTokens = 20
+	rollup := NewProjectRollups(nil, []ProjectAIActivity{written}, lowerAlias, testRates()).Get("p")
+	require.NotNil(t, rollup)
+	assert.Equal(t, int64(20), rollup.AICacheWriteTokens)
+	assert.Equal(t, int64(65), rollup.TotalTokens())
+	assert.Equal(t, int64(65), rollup.Sessions["s"].Tokens)
 }
 
 func TestProjectRollups_Cost(t *testing.T) {

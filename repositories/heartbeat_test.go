@@ -263,7 +263,9 @@ func (suite *HeartbeatRepositoryTestSuite) TestAIUsageRuleAgreesAcrossViews() {
 	to := from.Add(time.Hour)
 	var stored []*models.Heartbeat
 	for i, hb := range []models.Heartbeat{
-		{AIModel: "claude-opus-5-5", Editor: "Claude Code", AISession: "c1", AILineChanges: 10, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9},
+		{AIModel: "claude-opus-5-5", Editor: "Claude Code", AISession: "c1", AILineChanges: 10, AIInputTokens: 100, AICachedInputTokens: 40, AICacheWriteTokens: new(25), AIOutputTokens: 9},
+		// Only cache writes still count as AI usage.
+		{AIModel: "claude-opus-5-5", Editor: "Claude Code", AISession: "c1", AICacheWriteTokens: new(5)},
 		{AIModel: "gpt-6.1", Editor: "Codex", AISession: "g1", AILineChanges: -3, AIInputTokens: 50, AIOutputTokens: 5},
 		{AIModel: "gemini-3.1-flash-lite", Editor: "opencode", AISession: "x1", AILineChanges: 40, HumanLineChanges: 7, AIInputTokens: 900, AIOutputTokens: 90},
 		{Editor: "Nemotron", AISession: "n1", AILineChanges: 20, AIInputTokens: 300, AIOutputTokens: 30},
@@ -274,7 +276,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestAIUsageRuleAgreesAcrossViews() {
 		suite.Require().NoError(suite.TestDb.Create(hb.Hashed()).Error)
 		stored = append(stored, &hb)
 	}
-	want := models.AICodingStats{AILineChanges: 7, HumanLineChanges: 6, HumanReports: 1, AIInputTokens: 150, AICachedInputTokens: 40, AIOutputTokens: 14}
+	want := models.AICodingStats{AILineChanges: 7, HumanLineChanges: 6, HumanReports: 1, AIInputTokens: 150, AICachedInputTokens: 40, AICacheWriteTokens: 30, AIOutputTokens: 14}
 	repo := NewHeartbeatRepository(suite.TestDb)
 
 	card, err := repo.GetAICodingStats(from, to, suite.TestUser, nil)
@@ -307,6 +309,14 @@ func (suite *HeartbeatRepositoryTestSuite) TestAIUsageRuleAgreesAcrossViews() {
 	rollup := models.NewProjectRollups(nil, activity, func(project string) string { return project }, nil).Get("app")
 	suite.Require().NotNil(rollup)
 	suite.Equal(want, rollup.AICodingStats)
+
+	// Input of heartbeats that did not report cache writes, which older Claude clients put inside input.
+	writesInInput := make(map[string]int64)
+	for _, a := range activity {
+		writesInInput[a.AIModel] += a.CacheWritesInInputTokens
+	}
+	suite.Equal(int64(0), writesInInput["claude-opus-5-5"])
+	suite.Equal(int64(50), writesInInput["gpt-6.1"])
 }
 
 func (suite *HeartbeatRepositoryTestSuite) TestDurationHeartbeatProjection() {
@@ -432,24 +442,24 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity_Branches() {
 
 	activity, err := repo.GetProjectAIActivity(from, to, suite.TestUser, nil, []string{"main", "feat/x"})
 	suite.Require().NoError(err)
-	suite.ElementsMatch([]models.ProjectAIActivity{
-		{Project: "app", AISession: "s-main", AICodingStats: models.AICodingStats{AIInputTokens: 10}},
-		{Project: "app", AISession: "s-feat/x", AICodingStats: models.AICodingStats{AIInputTokens: 20}},
-	}, activity)
+	suite.ElementsMatch(withoutCacheWriteFigure(
+		models.ProjectAIActivity{Project: "app", AISession: "s-main", AICodingStats: models.AICodingStats{AIInputTokens: 10}},
+		models.ProjectAIActivity{Project: "app", AISession: "s-feat/x", AICodingStats: models.AICodingStats{AIInputTokens: 20}},
+	), activity)
 
 	activity, err = repo.GetProjectAIActivity(from, to, suite.TestUser, nil, []string{"-"})
 	suite.Require().NoError(err)
-	suite.Equal([]models.ProjectAIActivity{{Project: "app", AISession: "s-", AICodingStats: models.AICodingStats{AIInputTokens: 40}}}, activity, `"-" selects heartbeats without a branch, as in summary filters`)
+	suite.Equal(withoutCacheWriteFigure(models.ProjectAIActivity{Project: "app", AISession: "s-", AICodingStats: models.AICodingStats{AIInputTokens: 40}}), activity, `"-" selects heartbeats without a branch, as in summary filters`)
 
 	// The branch filter and rate periods apply in one query: a rate change between the two branch heartbeats
 	// splits nothing that the filter left out.
 	change := from.Add(30 * time.Second)
 	activity, err = repo.GetProjectAIActivity(from, to, suite.TestUser, []time.Time{change}, []string{"main", "feat/x"})
 	suite.Require().NoError(err)
-	suite.ElementsMatch([]models.ProjectAIActivity{
-		{Project: "app", AISession: "s-main", AICodingStats: models.AICodingStats{AIInputTokens: 10}},
-		{Project: "app", AISession: "s-feat/x", AICodingStats: models.AICodingStats{AIInputTokens: 20}, RatePeriod: 1, RatesAt: change},
-	}, activity)
+	suite.ElementsMatch(withoutCacheWriteFigure(
+		models.ProjectAIActivity{Project: "app", AISession: "s-main", AICodingStats: models.AICodingStats{AIInputTokens: 10}},
+		models.ProjectAIActivity{Project: "app", AISession: "s-feat/x", AICodingStats: models.AICodingStats{AIInputTokens: 20}, RatePeriod: 1, RatesAt: change},
+	), activity)
 }
 
 func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
@@ -479,14 +489,14 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 
 	activity, err := NewHeartbeatRepository(suite.TestDb).GetProjectAIActivity(from, to, suite.TestUser, nil, nil)
 	suite.Require().NoError(err)
-	suite.ElementsMatch([]models.ProjectAIActivity{
-		{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AILineChanges: 6, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9}, AILineChurn: 14, Prompts: 2, PromptChars: 150},
-		{Project: "app", AISession: "s2", AICodingStats: models.AICodingStats{AIOutputTokens: 5}, Prompts: 1, PromptChars: 8},
-		{Project: "app", AICodingStats: models.AICodingStats{HumanReports: 2, AIInputTokens: 7}, HumanLineChurn: 6},
-		{Project: "tokens-only", AISession: "s3", AICodingStats: models.AICodingStats{AIInputTokens: 50}, Prompts: 1, PromptChars: 15},
-		{Project: "", AISession: "s4", AICodingStats: models.AICodingStats{AIInputTokens: 11}, Prompts: 1, PromptChars: 4},
-		{Project: "app", AISession: "g1", Editor: "Gemini", AICodingStats: models.AICodingStats{AILineChanges: 40, AIInputTokens: 900}, AILineChurn: 40, Prompts: 1, PromptChars: 60},
-	}, activity)
+	suite.ElementsMatch(withoutCacheWriteFigure(
+		models.ProjectAIActivity{Project: "app", AISession: "s1", AICodingStats: models.AICodingStats{AILineChanges: 6, AIInputTokens: 100, AICachedInputTokens: 40, AIOutputTokens: 9}, AILineChurn: 14, Prompts: 2, PromptChars: 150},
+		models.ProjectAIActivity{Project: "app", AISession: "s2", AICodingStats: models.AICodingStats{AIOutputTokens: 5}, Prompts: 1, PromptChars: 8},
+		models.ProjectAIActivity{Project: "app", AICodingStats: models.AICodingStats{HumanReports: 2, AIInputTokens: 7}, HumanLineChurn: 6},
+		models.ProjectAIActivity{Project: "tokens-only", AISession: "s3", AICodingStats: models.AICodingStats{AIInputTokens: 50}, Prompts: 1, PromptChars: 15},
+		models.ProjectAIActivity{Project: "", AISession: "s4", AICodingStats: models.AICodingStats{AIInputTokens: 11}, Prompts: 1, PromptChars: 4},
+		models.ProjectAIActivity{Project: "app", AISession: "g1", Editor: "Gemini", AICodingStats: models.AICodingStats{AILineChanges: 40, AIInputTokens: 900}, AILineChurn: 40, Prompts: 1, PromptChars: 60},
+	), activity)
 
 	// The rollup totals match the AI report built from the same heartbeats, which both leave Gemini out.
 	rollups := models.NewProjectRollups(nil, activity, func(project string) string { return project }, nil)
@@ -498,6 +508,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 			HumanReports:        totals.HumanReports + rollup.HumanReports,
 			AIInputTokens:       totals.AIInputTokens + rollup.AIInputTokens,
 			AICachedInputTokens: totals.AICachedInputTokens + rollup.AICachedInputTokens,
+			AICacheWriteTokens:  totals.AICacheWriteTokens + rollup.AICacheWriteTokens,
 			AIOutputTokens:      totals.AIOutputTokens + rollup.AIOutputTokens,
 		}
 		totals.Prompts += rollup.Prompts
@@ -518,6 +529,15 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivity() {
 	suite.Equal(report.SessionCount, rollups.Get("app").SessionCount()+rollups.Get("tokens-only").SessionCount()+rollups.Unattributed.SessionCount())
 }
 
+// withoutCacheWriteFigure sets the expectation for heartbeats stored without ai_cache_write_tokens:
+// all their input may include cache writes.
+func withoutCacheWriteFigure(rows ...models.ProjectAIActivity) []models.ProjectAIActivity {
+	for i := range rows {
+		rows[i].CacheWritesInInputTokens = rows[i].AIInputTokens
+	}
+	return rows
+}
+
 func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivityRatePeriods() {
 	from := suite.TestStartTime.Add(400 * time.Hour)
 	to := from.Add(time.Hour)
@@ -532,7 +552,7 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivityRatePeriods()
 	record(5*time.Minute, "before", models.Heartbeat{AIInputTokens: 100, AICachedInputTokens: 10, AIOutputTokens: 1})
 	record(12*time.Minute, "first", models.Heartbeat{AIInputTokens: 200})
 	record(15*time.Minute, "first-again", models.Heartbeat{AIInputTokens: 300})
-	record(25*time.Minute, "second", models.Heartbeat{AIInputTokens: 400, AICachedInputTokens: 40, AIOutputTokens: 4})
+	record(25*time.Minute, "second", models.Heartbeat{AIInputTokens: 400, AICachedInputTokens: 40, AICacheWriteTokens: new(30), AIOutputTokens: 4})
 	record(26*time.Minute, "unsplit", models.Heartbeat{AIInputTokens: 50, AIOutputTokens: 5})
 	// Heartbeats stored before cached input was reported have no cache split.
 	suite.Require().NoError(suite.TestDb.Exec("UPDATE heartbeats SET ai_cached_input_tokens = NULL WHERE entity = ?", "unsplit").Error)
@@ -542,13 +562,13 @@ func (suite *HeartbeatRepositoryTestSuite) TestGetProjectAIActivityRatePeriods()
 	row := func(period int, ratesAt time.Time, stats models.AICodingStats) models.ProjectAIActivity {
 		return models.ProjectAIActivity{Project: "app", AISession: "s1", AIModel: "claude-opus-5-5", AICodingStats: stats, RatePeriod: period, RatesAt: ratesAt}
 	}
-	unsplit := row(2, changes[1], models.AICodingStats{AIInputTokens: 450, AICachedInputTokens: 40, AIOutputTokens: 9})
+	unsplit := row(2, changes[1], models.AICodingStats{AIInputTokens: 450, AICachedInputTokens: 40, AICacheWriteTokens: 30, AIOutputTokens: 9})
 	unsplit.UnsplitInputTokens, unsplit.UnsplitOutputTokens = 50, 5
-	suite.ElementsMatch([]models.ProjectAIActivity{
+	unsplit.CacheWritesInInputTokens = 50 // "second" reported its cache writes
+	suite.ElementsMatch(append(withoutCacheWriteFigure(
 		row(0, time.Time{}, models.AICodingStats{AIInputTokens: 100, AICachedInputTokens: 10, AIOutputTokens: 1}),
 		row(1, changes[0], models.AICodingStats{AIInputTokens: 500}),
-		unsplit,
-	}, activity)
+	), unsplit), activity)
 }
 
 func (suite *HeartbeatRepositoryTestSuite) collectAIActivity(repo *HeartbeatRepository, from, to time.Time) []*models.Heartbeat {

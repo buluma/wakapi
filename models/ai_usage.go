@@ -9,6 +9,7 @@ import (
 // heartbeats still count toward time.
 var (
 	countedAIFamilies = []string{"claude", "sonnet", "opus", "haiku", "fable", "gpt", "codex"}
+	claudeFamilies    = []string{"claude", "sonnet", "opus", "haiku", "fable"}
 	otherAIFamilies   = []string{"nemotron", "gemini", "deepseek", "step", "qwen", "opencode"}
 	// "M" is too short for a prefix, so it matches as a whole name with an optional version, like M2.
 	otherAIFamilyM = regexp.MustCompile(`^m\d*([^a-z0-9]|$)`)
@@ -34,6 +35,17 @@ func CountsAsAIUsage(aiModel, editor string) bool {
 		}
 	}
 	return !otherAIFamilyM.MatchString(name)
+}
+
+// IsClaudeModel reports whether an AI model id belongs to the Claude family, the only one with cache writes.
+func IsClaudeModel(aiModel string) bool {
+	model := strings.ToLower(strings.TrimSpace(aiModel))
+	for _, family := range claudeFamilies {
+		if strings.HasPrefix(model, family) {
+			return true
+		}
+	}
+	return false
 }
 
 func isCountedAIFamily(name string) bool {

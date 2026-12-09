@@ -7,11 +7,17 @@ type AICodingStats struct {
 	HumanReports        int64
 	AIInputTokens       int64
 	AICachedInputTokens int64
+	AICacheWriteTokens  int64
 	AIOutputTokens      int64
 }
 
 func (s AICodingStats) HasData() bool {
 	return s != (AICodingStats{})
+}
+
+// TotalTokens adds up every kind of token, each counted once.
+func (s AICodingStats) TotalTokens() int64 {
+	return s.AIInputTokens + s.AICachedInputTokens + s.AICacheWriteTokens + s.AIOutputTokens
 }
 
 func (s AICodingStats) HasHumanLineChanges() bool {
@@ -26,6 +32,9 @@ func (s *AICodingStats) AddHeartbeat(hb *Heartbeat) {
 	}
 	s.AIInputTokens += int64(hb.AIInputTokens)
 	s.AICachedInputTokens += int64(hb.AICachedInputTokens)
+	if hb.AICacheWriteTokens != nil {
+		s.AICacheWriteTokens += int64(*hb.AICacheWriteTokens)
+	}
 	s.AIOutputTokens += int64(hb.AIOutputTokens)
 }
 
@@ -35,6 +44,7 @@ func (s *AICodingStats) Add(other AICodingStats) {
 	s.HumanReports += other.HumanReports
 	s.AIInputTokens += other.AIInputTokens
 	s.AICachedInputTokens += other.AICachedInputTokens
+	s.AICacheWriteTokens += other.AICacheWriteTokens
 	s.AIOutputTokens += other.AIOutputTokens
 }
 

@@ -119,7 +119,7 @@
 
 @media (min-width: 48rem) {
     .ai-metrics-overview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .ai-metrics-tokens { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ai-metrics-tokens { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (min-width: 56rem) {

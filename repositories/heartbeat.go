@@ -141,8 +141,8 @@ func (r *HeartbeatRepository) StreamWithin(from, to time.Time, user *models.User
 // in time order. Iteration stops at the first read error, which is yielded.
 func (r *HeartbeatRepository) StreamAIActivity(ctx context.Context, from, to time.Time, user *models.User) iter.Seq2[*models.Heartbeat, error] {
 	query := r.buildTimeFilteredQuery(user.ID, from, to).
-		Select("user_id, time, type, entity, project, category, editor, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_output_tokens, a_iprompt_length, human_follow_up").
-		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ? OR human_follow_up IS NOT NULL)", models.HeartbeatCategoryCodeReviewing)
+		Select("user_id, time, type, entity, project, category, editor, ai_model, ai_session, ai_line_changes, human_line_changes, ai_input_tokens, ai_cached_input_tokens, ai_cache_write_tokens, ai_output_tokens, a_iprompt_length, human_follow_up").
+		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_cache_write_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '' OR category = ? OR human_follow_up IS NOT NULL)", models.HeartbeatCategoryCodeReviewing)
 	return scanRowsSeq[models.Heartbeat](ctx, r.db, query)
 }
 
@@ -271,6 +271,7 @@ func (r *HeartbeatRepository) GetAICodingStats(from, to time.Time, user *models.
 		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports,
 		COALESCE(SUM(ai_input_tokens), 0) AS ai_input_tokens,
 		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
+		COALESCE(SUM(ai_cache_write_tokens), 0) AS ai_cache_write_tokens,
 		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens
 	`).Group(aiFamilyGroup).Scan(&groups).Error
 	var stats models.AICodingStats
@@ -352,7 +353,7 @@ func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *mod
 		q = filteredQuery(q, map[string][]string{"branch": branches})
 	}
 	err := q.
-		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '')").
+		Where("(ai_line_changes <> 0 OR human_line_changes <> 0 OR ai_input_tokens <> 0 OR ai_cached_input_tokens <> 0 OR ai_cache_write_tokens <> 0 OR ai_output_tokens <> 0 OR a_iprompt_length > 0 OR ai_session <> '')").
 		Select(`
 		COALESCE(project, '') AS project,
 		`+session+` AS ai_session,
@@ -365,11 +366,13 @@ func (r *HeartbeatRepository) GetProjectAIActivity(from, to time.Time, user *mod
 		COUNT(CASE WHEN human_line_changes <> 0 THEN 1 END) AS human_reports,
 		COALESCE(SUM(ai_input_tokens), 0) AS ai_input_tokens,
 		COALESCE(SUM(ai_cached_input_tokens), 0) AS ai_cached_input_tokens,
+		COALESCE(SUM(ai_cache_write_tokens), 0) AS ai_cache_write_tokens,
 		COALESCE(SUM(ai_output_tokens), 0) AS ai_output_tokens,
 		COUNT(CASE WHEN a_iprompt_length > 0 THEN 1 END) AS prompts,
 		COALESCE(SUM(CASE WHEN a_iprompt_length > 0 THEN a_iprompt_length ELSE 0 END), 0) AS prompt_chars,
 		COALESCE(SUM(CASE WHEN ai_cached_input_tokens IS NULL THEN ai_input_tokens ELSE 0 END), 0) AS unsplit_input_tokens,
 		COALESCE(SUM(CASE WHEN ai_cached_input_tokens IS NULL THEN ai_output_tokens ELSE 0 END), 0) AS unsplit_output_tokens,
+		COALESCE(SUM(CASE WHEN ai_cache_write_tokens IS NULL THEN ai_input_tokens ELSE 0 END), 0) AS cache_writes_in_input_tokens,
 		`+period+` AS rate_period
 	`, periodArgs...).
 		Group("COALESCE(project, ''), " + session + ", TRIM(COALESCE(ai_model, '')), TRIM(COALESCE(editor, '')), rate_period").

@@ -10,8 +10,8 @@
     <div><dt>Prompts</dt><dd>{{ comma .Prompts "" }}</dd></div>
     <div><dt>Sessions</dt><dd>{{ .SessionCount }}</dd></div>
     <div class="project-rollup-wide">
-        <dt>Tokens <span class="project-rollup-hint">input / cached / output</span></dt>
-        <dd>{{ comma .AIInputTokens "" }} / {{ comma .AICachedInputTokens "" }} / {{ comma .AIOutputTokens "" }}</dd>
+        <dt>Tokens <span class="project-rollup-hint">input / cache writes / cached / output</span></dt>
+        <dd>{{ comma .AIInputTokens "" }} / {{ comma .AICacheWriteTokens "" }} / {{ comma .AICachedInputTokens "" }} / {{ comma .AIOutputTokens "" }}</dd>
     </div>
     {{ if .Cost.HasTokens }}
     <div class="project-rollup-wide">
@@ -51,13 +51,14 @@
         {{ end }}
     </ul>
     {{ end }}
-    {{ if or .Cost.NoRateTokens .Cost.NoCacheSplitTokens }}
+    {{ if or .Cost.NoRateTokens .Cost.NoCacheSplitTokens .Cost.CacheWritesInInputTokens }}
     <ul class="project-rollup-notes">
         {{ if .Cost.NoRateTokens }}<li>{{ comma .Cost.NoRateTokens "" }} tokens unpriced: no model or no Oh My CPA rate for it.</li>{{ end }}
         {{ if .Cost.NoCacheSplitTokens }}<li>{{ comma .Cost.NoCacheSplitTokens "" }} tokens priced without cache reads: sent before cached input was reported, so the estimate is low.</li>{{ end }}
+        {{ if .Cost.CacheWritesInInputTokens }}<li>{{ comma .Cost.CacheWritesInInputTokens "" }} Claude input tokens priced at the input rate: sent before cache writes were reported separately, so any cache writes among them are priced low.</li>{{ end }}
     </ul>
     {{ end }}
-    <p class="project-rollup-hint">Estimated at the Oh My CPA rate in effect when each heartbeat was sent. Base rates only: heartbeats carry no per-request prompt size, so long-context rates are not applied. Cached input is priced at the cache read rate; Claude cache writes count as input.</p>
+    <p class="project-rollup-hint">Estimated at the Oh My CPA rate in effect when each heartbeat was sent. Base rates only: heartbeats carry no per-request prompt size, so long-context rates are not applied. Cached input is priced at the cache read rate and Claude cache writes at the cache write rate.</p>
 </details>
 {{ end }}
 {{ else }}

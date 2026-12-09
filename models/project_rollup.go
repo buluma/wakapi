@@ -30,6 +30,9 @@ type ProjectAIActivity struct {
 	// which are left unpriced.
 	UnsplitInputTokens  int64
 	UnsplitOutputTokens int64
+	// CacheWritesInInputTokens is the input of heartbeats without a cache write figure. Claude Code
+	// clients before ai_cache_write_tokens include cache writes in it.
+	CacheWritesInInputTokens int64
 	// RatePeriod numbers the AI rate changes up to the heartbeats' time, see AIRates.Changes, and
 	// RatesAt is when that rate change took effect, zero before the first.
 	RatePeriod int
@@ -123,6 +126,7 @@ func (r *ProjectRollup) add(activity ProjectAIActivity, rates *AIRates) {
 	r.HumanReports += activity.HumanReports
 	r.AIInputTokens += activity.AIInputTokens
 	r.AICachedInputTokens += activity.AICachedInputTokens
+	r.AICacheWriteTokens += activity.AICacheWriteTokens
 	r.AIOutputTokens += activity.AIOutputTokens
 	r.AILineChurn += activity.AILineChurn
 	r.HumanLineChurn += activity.HumanLineChurn
@@ -137,12 +141,8 @@ func (r *ProjectRollup) add(activity ProjectAIActivity, rates *AIRates) {
 	session := r.Sessions[activity.AISession]
 	session.Prompts += activity.Prompts
 	session.PromptChars += activity.PromptChars
-	session.Tokens += activity.AIInputTokens + activity.AICachedInputTokens + activity.AIOutputTokens
+	session.Tokens += activity.TotalTokens()
 	r.Sessions[activity.AISession] = session
-}
-
-func (r ProjectRollup) TotalTokens() int64 {
-	return r.AIInputTokens + r.AICachedInputTokens + r.AIOutputTokens
 }
 
 func (r ProjectRollup) SessionCount() int {
