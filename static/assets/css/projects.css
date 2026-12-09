@@ -108,6 +108,7 @@
 .project-rollup-wide { grid-column: 1 / -1; }
 .project-rollup-hint { font-size: .75rem; font-weight: 400; }
 .project-rollup-empty { font-size: .875rem; }
+.project-rollup-note { display: block; font-variant-numeric: normal; }
 
 .project-rollup-details summary {
     width: fit-content;

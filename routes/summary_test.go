@@ -68,7 +68,7 @@ func TestSummaryProjectDetails(t *testing.T) {
 		unwanted []string
 	}{
 		{name: "AI summary and entity bubbles", query: "project=app", rollup: &projectRollupServiceStub{rollups: rollups},
-			want: []string{`id="project-ai-summary"`, "1 hrs 30 mins", "75%", "Prompt and token details", "Estimated AI cost", "$10.00", "Cost estimate details",
+			want: []string{`id="project-ai-summary"`, "1 hrs 30 mins", "75%", "Prompt and token details", "Estimated AI cost", "$10.00", "Cost estimate details", "Avg. prompts per session with prompts",
 				`href="ai?end=2025-01-01&amp;project=app&amp;range=custom&amp;start=2025-01-01"`,
 				`id="entity-bubbles-container"`, `aria-label="summary.go, 1h 30m 00s"`, `title="/home/me/app/routes/summary.go · 1h 30m 00s"`,
 				`<time datetime="PT600S">0h 10m 00s</time>`, `--bubble-size: 1`},
