@@ -1,0 +1,8 @@
+{
+  "source": "OpenAI API pricing page (Standard, short context), checked 2026-12-09",
+  "note": "USD per 1M tokens for models Oh My CPA has no rate for. Edited by hand; scripts/refresh_ai_model_rates.py does not touch this file. effective_from_ms 0 applies the rate to all history, since when it took effect is unknown. Remove a model here once Oh My CPA prices it.",
+  "rates": [
+    {"model": "gpt-5.4", "effective_from_ms": 0, "available": true, "prompt_per_1m": 2.5, "completion_per_1m": 15.0, "cache_read_per_1m": 0.25, "cache_write_per_1m": 0, "multiplier": 1.0},
+    {"model": "gpt-5.5", "effective_from_ms": 0, "available": true, "prompt_per_1m": 5.0, "completion_per_1m": 30.0, "cache_read_per_1m": 0.5, "cache_write_per_1m": 0, "multiplier": 1.0}
+  ]
+}

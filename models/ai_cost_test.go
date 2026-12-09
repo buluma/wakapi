@@ -172,6 +172,24 @@ func TestDefaultAIRates(t *testing.T) {
 	assert.Positive(t, rate.Multiplier)
 }
 
+func TestDefaultAIRates_Manual(t *testing.T) {
+	rates := DefaultAIRates()
+	// Manual rates from OpenAI's pricing page apply to all history, before Oh My CPA's first record.
+	for model, want := range map[string][3]float64{
+		"gpt-5.5": {5, 30, 0.5},
+		"gpt-5.4": {2.5, 15, 0.25},
+	} {
+		rate, ok := rates.At(model, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		require.True(t, ok, model)
+		assert.Equal(t, want, [3]float64{rate.Prompt, rate.Completion, rate.CacheRead}, model)
+		assert.Equal(t, 1.0, rate.Multiplier, model)
+	}
+	// Vendored Oh My CPA rates are unchanged.
+	rate, ok := rates.At("gpt-6.2-sol", time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC))
+	require.True(t, ok)
+	assert.Equal(t, 2.0, rate.Prompt)
+}
+
 func TestFormatUSD(t *testing.T) {
 	for usd, want := range map[float64]string{
 		0:         "$0.00",

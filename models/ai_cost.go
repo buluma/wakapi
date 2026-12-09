@@ -1,6 +1,7 @@
 package models
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -54,15 +55,22 @@ func NewAIRates(rates []AIModelRate) *AIRates {
 	return r
 }
 
-// DefaultAIRates are the rates vendored in data/ai_model_rates.json.
+// DefaultAIRates are the rates vendored from Oh My CPA in data/ai_model_rates.json, plus the
+// hand-maintained rates in data/ai_model_rates_manual.json for models Oh My CPA does not price.
 var DefaultAIRates = sync.OnceValue(func() *AIRates {
-	var vendored struct {
-		Rates []AIModelRate `json:"rates"`
+	var rates []AIModelRate
+	for name, file := range map[string][]byte{"vendored": data.AIModelRatesFile, "manual": data.AIModelRatesManualFile} {
+		var parsed struct {
+			Rates []AIModelRate `json:"rates"`
+		}
+		if err := json.Unmarshal(file, &parsed); err != nil {
+			panic(fmt.Sprintf("invalid %s AI model rates: %v", name, err))
+		}
+		rates = append(rates, parsed.Rates...)
 	}
-	if err := json.Unmarshal(data.AIModelRatesFile, &vendored); err != nil {
-		panic(fmt.Sprintf("invalid vendored AI model rates: %v", err))
-	}
-	return NewAIRates(vendored.Rates)
+	// NewAIRates expects each model's versions in effective order; the two files may both list a model.
+	slices.SortStableFunc(rates, func(a, b AIModelRate) int { return cmp.Compare(a.EffectiveFromMs, b.EffectiveFromMs) })
+	return NewAIRates(rates)
 })
 
 // Changes lists every time a rate took effect, in order. Usage between two changes has one rate per model.

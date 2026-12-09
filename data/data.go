@@ -9,3 +9,8 @@ var ColorsFile []byte
 //
 //go:embed ai_model_rates.json
 var AIModelRatesFile []byte
+
+// AIModelRatesManualFile holds hand-maintained rates for models Oh My CPA does not price.
+//
+//go:embed ai_model_rates_manual.json
+var AIModelRatesManualFile []byte
