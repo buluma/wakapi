@@ -1092,6 +1092,10 @@ const docTemplate = `{
         "models.Heartbeat": {
             "type": "object",
             "properties": {
+                "ai_cache_write_tokens": {
+                    "description": "NULL when not reported: older clients count Claude cache writes as input",
+                    "type": "integer"
+                },
                 "ai_cached_input_tokens": {
                     "type": "integer"
                 },
@@ -1341,6 +1345,10 @@ const docTemplate = `{
         "v1.HeartbeatEntry": {
             "type": "object",
             "properties": {
+                "ai_cache_write_tokens": {
+                    "description": "omitted when not reported, which differs from zero",
+                    "type": "integer"
+                },
                 "ai_cached_input_tokens": {
                     "type": "integer"
                 },

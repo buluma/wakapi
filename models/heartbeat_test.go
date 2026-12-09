@@ -248,6 +248,29 @@ func TestHeartbeat_Unmarshal_AICachedInputTokens(t *testing.T) {
 	assert.NotContains(t, string(out), "ai_cached_input_tokens")
 }
 
+func TestHeartbeat_Unmarshal_AICacheWriteTokens(t *testing.T) {
+	var parsed Heartbeat
+	assert.NoError(t, json.Unmarshal([]byte(`{"entity":"claude-code","type":"app","time":1728422364.044,"ai_input_tokens":3,"ai_cache_write_tokens":900}`), &parsed))
+	assert.Equal(t, 3, parsed.AIInputTokens)
+	if assert.NotNil(t, parsed.AICacheWriteTokens) {
+		assert.Equal(t, 900, *parsed.AICacheWriteTokens)
+	}
+
+	// Older clients do not send it, which is stored as NULL: their cache writes are inside input.
+	var old Heartbeat
+	assert.NoError(t, json.Unmarshal([]byte(`{"entity":"claude-code","type":"app","time":1728422364.044,"ai_input_tokens":3}`), &old))
+	assert.Nil(t, old.AICacheWriteTokens)
+
+	out, err := json.Marshal(&Heartbeat{Entity: "foo"})
+	assert.NoError(t, err)
+	assert.NotContains(t, string(out), "ai_cache_write_tokens")
+
+	h1 := &Heartbeat{UserID: "user1", Entity: "entity1", Time: CustomTime(time.Unix(1600000000, 0))}
+	h2 := *h1
+	h2.AICacheWriteTokens = &parsed.AIInputTokens
+	assert.Equal(t, h1.Hashed().Hash, h2.Hashed().Hash, "not part of the heartbeat identity")
+}
+
 func TestHeartbeat_Hashed_IgnoresAICachedInputTokens(t *testing.T) {
 	h1 := &Heartbeat{UserID: "user1", Entity: "entity1", Time: CustomTime(time.Unix(1600000000, 0))}
 	h2 := *h1

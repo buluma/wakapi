@@ -83,6 +83,7 @@ type HeartbeatEntry struct {
 	AIInputTokens       int       `json:"ai_input_tokens"`
 	AIOutputTokens      int       `json:"ai_output_tokens"`
 	AICachedInputTokens int       `json:"ai_cached_input_tokens"`
+	AICacheWriteTokens  *int      `json:"ai_cache_write_tokens,omitempty"` // omitted when not reported, which differs from zero
 	AIPromptLength      int       `json:"ai_prompt_length"`
 	HumanLineChanges    int       `json:"human_line_changes"`
 	HumanFollowUp       *bool     `json:"human_follow_up,omitempty"` // omitted and explicit false mean different things
@@ -102,6 +103,7 @@ func (e *HeartbeatEntry) SetTelemetry(h *models.Heartbeat) {
 	e.AIInputTokens = h.AIInputTokens
 	e.AIOutputTokens = h.AIOutputTokens
 	e.AICachedInputTokens = h.AICachedInputTokens
+	e.AICacheWriteTokens = copyInt(h.AICacheWriteTokens)
 	e.AIPromptLength = h.AIPromptLength
 	e.HumanLineChanges = h.HumanLineChanges
 	e.HumanFollowUp = copyBool(h.HumanFollowUp)
@@ -120,9 +122,18 @@ func (e *HeartbeatEntry) ApplyTelemetry(h *models.Heartbeat) {
 	h.AIInputTokens = e.AIInputTokens
 	h.AIOutputTokens = e.AIOutputTokens
 	h.AICachedInputTokens = e.AICachedInputTokens
+	h.AICacheWriteTokens = copyInt(e.AICacheWriteTokens)
 	h.AIPromptLength = e.AIPromptLength
 	h.HumanLineChanges = e.HumanLineChanges
 	h.HumanFollowUp = copyBool(e.HumanFollowUp)
+}
+
+func copyInt(i *int) *int {
+	if i == nil {
+		return nil
+	}
+	v := *i
+	return &v
 }
 
 func copyBool(b *bool) *bool {

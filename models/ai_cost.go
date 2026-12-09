@@ -16,9 +16,8 @@ import (
 )
 
 // AIModelRate is one version of an AI model's price in USD per 1M tokens, as recorded by Oh My CPA,
-// in effect from EffectiveFromMs until the model's next version. Long-context tiers and cache write
-// rates are vendored too but not applied: heartbeats carry neither per-request prompt sizes nor cache
-// write tokens.
+// in effect from EffectiveFromMs until the model's next version. Long-context tiers are vendored too
+// but not applied: heartbeats carry no per-request prompt sizes.
 type AIModelRate struct {
 	Model           string  `json:"model"`
 	EffectiveFromMs int64   `json:"effective_from_ms"`
@@ -26,6 +25,7 @@ type AIModelRate struct {
 	Prompt          float64 `json:"prompt_per_1m"`
 	Completion      float64 `json:"completion_per_1m"`
 	CacheRead       float64 `json:"cache_read_per_1m"`
+	CacheWrite      float64 `json:"cache_write_per_1m"`
 	Multiplier      float64 `json:"multiplier"`
 }
 
@@ -107,14 +107,18 @@ type AICost struct {
 	// because their input is still fresh input without cache reads, but the cache reads themselves
 	// were never reported, so the estimate is low wherever there are any.
 	NoCacheSplitTokens int64
+	// CacheWritesInInputTokens is Claude input from heartbeats without a cache write figure, priced
+	// at the input rate although it may include cache writes.
+	CacheWritesInInputTokens int64
 }
 
 // PriceAIActivity estimates the cost of one activity row at the rate in effect at its RatesAt. Both
-// Claude Code and Codex report input tokens without cache reads, which they send as cached input
-// (Claude Code includes cache writes in input), so each token is priced once. Older heartbeats
-// without a cache split carry the same fresh input, only without the cache reads (WAKA-124).
+// Claude Code and Codex report input tokens without cache reads, which they send as cached input, and
+// Claude Code sends cache writes as their own figure, so each token is priced once. Older Claude Code
+// heartbeats include cache writes in input, which is then priced at the input rate (WAKA-127). Older
+// heartbeats without a cache split carry the same input, only without the cache reads (WAKA-124).
 func PriceAIActivity(activity ProjectAIActivity, rates *AIRates) AICost {
-	cost := AICost{Tokens: activity.AIInputTokens + activity.AICachedInputTokens + activity.AIOutputTokens}
+	cost := AICost{Tokens: activity.TotalTokens()}
 	if cost.Tokens == 0 {
 		return cost
 	}
@@ -126,9 +130,13 @@ func PriceAIActivity(activity ProjectAIActivity, rates *AIRates) AICost {
 	input := float64(activity.AIInputTokens)
 	output := float64(activity.AIOutputTokens)
 	cached := float64(activity.AICachedInputTokens)
-	cost.USD = (input*rate.Prompt + cached*rate.CacheRead + output*rate.Completion) / 1e6 * rate.Multiplier
+	written := float64(activity.AICacheWriteTokens)
+	cost.USD = (input*rate.Prompt + cached*rate.CacheRead + written*rate.CacheWrite + output*rate.Completion) / 1e6 * rate.Multiplier
 	cost.PricedTokens = cost.Tokens
 	cost.NoCacheSplitTokens = activity.UnsplitInputTokens + activity.UnsplitOutputTokens
+	if IsClaudeModel(activity.AIModel) {
+		cost.CacheWritesInInputTokens = activity.CacheWritesInInputTokens
+	}
 	return cost
 }
 
@@ -138,6 +146,7 @@ func (c *AICost) add(other AICost) {
 	c.PricedTokens += other.PricedTokens
 	c.NoRateTokens += other.NoRateTokens
 	c.NoCacheSplitTokens += other.NoCacheSplitTokens
+	c.CacheWritesInInputTokens += other.CacheWritesInInputTokens
 }
 
 func (c AICost) HasTokens() bool {

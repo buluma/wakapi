@@ -47,6 +47,7 @@
             <h2 id="ai-tokens-heading">Tokens</h2>
             <dl class="ai-metrics ai-metrics-tokens">
                 <div><dt class="text-sm text-secondary">Input</dt><dd class="ai-metric-value">{{ comma .AIInputTokens "" }}</dd></div>
+                <div><dt class="text-sm text-secondary">Cache writes</dt><dd class="ai-metric-value">{{ comma .AICacheWriteTokens "" }}</dd></div>
                 <div><dt class="text-sm text-secondary">Cached input</dt><dd class="ai-metric-value">{{ comma .AICachedInputTokens "" }}</dd></div>
                 <div><dt class="text-sm text-secondary">Output</dt><dd class="ai-metric-value">{{ comma .AIOutputTokens "" }}</dd></div>
             </dl>
@@ -58,7 +59,7 @@
             <div class="ai-table-scroll" tabindex="0" role="region" aria-label="AI model usage">
                 <table class="ai-model-table">
                     <thead class="text-secondary text-sm">
-                        <tr><th scope="col" class="p-2">Model</th><th scope="col" class="p-2 text-right">Changed lines</th><th scope="col" class="p-2 text-right">Input</th><th scope="col" class="p-2 text-right">Cached input</th><th scope="col" class="p-2 text-right">Output</th></tr>
+                        <tr><th scope="col" class="p-2">Model</th><th scope="col" class="p-2 text-right">Changed lines</th><th scope="col" class="p-2 text-right">Input</th><th scope="col" class="p-2 text-right">Cache writes</th><th scope="col" class="p-2 text-right">Cached input</th><th scope="col" class="p-2 text-right">Output</th></tr>
                     </thead>
                     <tbody>
                         {{ range .Models }}
@@ -66,6 +67,7 @@
                             <th scope="row" class="p-2 font-semibold">{{ .Name }}</th>
                             <td class="p-2 text-right">{{ comma .Lines "" }}</td>
                             <td class="p-2 text-right">{{ comma .AIInputTokens "" }}</td>
+                            <td class="p-2 text-right">{{ comma .AICacheWriteTokens "" }}</td>
                             <td class="p-2 text-right">{{ comma .AICachedInputTokens "" }}</td>
                             <td class="p-2 text-right">{{ comma .AIOutputTokens "" }}</td>
                         </tr>

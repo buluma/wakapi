@@ -142,7 +142,8 @@ func NewAIReport(from, to time.Time, heartbeats iter.Seq2[*Heartbeat, error]) (A
 		if lines < 0 {
 			lines = -lines
 		}
-		if lines != 0 || hb.AIInputTokens != 0 || hb.AICachedInputTokens != 0 || hb.AIOutputTokens != 0 {
+		if lines != 0 || hb.AIInputTokens != 0 || hb.AICachedInputTokens != 0 || hb.AIOutputTokens != 0 ||
+			(hb.AICacheWriteTokens != nil && *hb.AICacheWriteTokens != 0) {
 			name := hb.AIModel
 			if name == "" {
 				name = "Unattributed"
@@ -205,7 +206,7 @@ func rankAIActivity[K comparable](items map[K]*AIActivityRank, limit int) []AIAc
 	}
 	slices.SortFunc(ranked, func(a, b AIActivityRank) int {
 		return cmp.Or(cmp.Compare(b.Lines, a.Lines),
-			cmp.Compare(b.AIInputTokens+b.AICachedInputTokens+b.AIOutputTokens, a.AIInputTokens+a.AICachedInputTokens+a.AIOutputTokens),
+			cmp.Compare(b.TotalTokens(), a.TotalTokens()),
 			cmp.Compare(a.Name, b.Name), cmp.Compare(a.Project, b.Project))
 	})
 	return ranked[:min(limit, len(ranked))]
