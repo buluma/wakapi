@@ -660,7 +660,8 @@ func (srv *HeartbeatService) filtersToColumnMap(filters *models.Filters) map[str
 func (srv *HeartbeatService) checkInvalidateRangeCache(newHeartbeat *models.Heartbeat) {
 	keyFirst, keyLast := srv.getUserFirstCacheKey(newHeartbeat.UserID), srv.getUserLastCacheKey(newHeartbeat.UserID)
 
-	if item := srv.cache.Get(keyFirst); item != nil && newHeartbeat.Time.T().Before(item.Value().(time.Time)) {
+	// A zero first time is a cached "no data yet", which any heartbeat makes stale.
+	if item := srv.cache.Get(keyFirst); item != nil && (item.Value().(time.Time).IsZero() || newHeartbeat.Time.T().Before(item.Value().(time.Time))) {
 		srv.cache.Delete(keyFirst)
 	}
 
