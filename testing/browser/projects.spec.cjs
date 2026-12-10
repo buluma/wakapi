@@ -16,6 +16,9 @@ async function waitOutMidnight() {
 
 test('Projects restores the list and report navigation preserves dates and supported filters', async ({ page }) => {
     await waitOutMidnight()
+    // Every page this test visits must load without uncaught script errors.
+    const pageErrors = []
+    page.on('pageerror', error => pageErrors.push(`${page.url()}: ${error.message}\n${error.stack}`))
     const username = 'browser-test'
     const password = randomUUID()
     const signup = await page.request.post('/signup', {
@@ -118,4 +121,6 @@ test('Projects restores the list and report navigation preserves dates and suppo
     await page.goto('/summary?interval=any')
     await expect(page.locator('#current-time-selection')).toHaveText('All Time')
     await expect(page.locator('#current-time-selection + span')).toHaveText(allTimeCaption)
+
+    expect(pageErrors).toEqual([])
 })

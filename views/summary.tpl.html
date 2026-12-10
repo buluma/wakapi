@@ -35,14 +35,15 @@
 
         {{ if .SharedLoggedInViewModel.User.HasData }}
         {{ template "entity-filter.tpl.html" .FilterForm }}
-        {{ end }}
 
+        {{/* Its template is only included for users with data, see above. */}}
         <div class="flex-shrink-1 sm:flex-shrink-0" v-scope="TimePicker({
             fromDate: '{{ .From | simpledate }}',
             toDate: '{{ .To | ceildate | simpledate }}',
             timeSelection: 'Selected range',
             firstDate: '{{ .FirstDataDate }}'
         })" @vue:mounted="mounted"></div>
+        {{ end }}
     </div>
 
     <main class="flex flex-col items-center mt-4 md:mt-8 grow">

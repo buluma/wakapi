@@ -731,11 +731,9 @@ function extractFile(filePath) {
 }
 
 function updateNumTotal() {
-    // Why length - 2:
-    //  We don't have a 'topN' for the DailyProjectStats & Timeline
-    //  So there isn't a input for it.
-    for (let i = 0; i < data.length - 2; i++) {
-        document.querySelector(`span[data-entity='${i}']`).innerText = data[i].length.toString()
+    // Only some data sets have a 'topN' picker, and only charts on this page render one.
+    for (const span of document.querySelectorAll('span.num-total-items[data-entity]')) {
+        span.innerText = (data[span.dataset.entity] || []).length.toString()
     }
 }
 

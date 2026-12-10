@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
   const webAuthnButton = document.getElementById("webauthn_login");
+  if (!webAuthnButton) return; // WebAuthn login is disabled on this instance
   webAuthnButton.onclick = () => {
     fetch("webauthn/options/", {
       method: "GET",
