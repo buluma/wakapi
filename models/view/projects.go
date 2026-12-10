@@ -27,7 +27,7 @@ type ProjectsViewModel struct {
 	RollupUnavailable      bool
 }
 
-// Rollup returns the time and AI rollup of a project on this page, which is empty for a project
+// Rollup returns the time and AI rollup of a project, which is empty for a project
 // without time or AI activity, or nil when no rollup was loaded.
 func (s *ProjectsViewModel) Rollup(project string) *models.ProjectRollup {
 	if s.Rollups == nil {
