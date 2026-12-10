@@ -1,7 +1,21 @@
 const { expect, test } = require('@playwright/test')
 const { randomUUID } = require('node:crypto')
 
+const dayMs = 24 * 60 * 60 * 1000
+// Comfortably longer than one run, which takes seconds.
+const midnightMargin = 2 * 60 * 1000
+
+// The test computes its dates up front, but the server resolves Today and Yesterday on every page load. A run
+// that crosses midnight UTC would compare different days, so one that starts just before midnight waits for it.
+async function waitOutMidnight() {
+    const untilMidnight = dayMs - (Date.now() % dayMs)
+    if (untilMidnight > midnightMargin) return
+    test.setTimeout(test.info().timeout + untilMidnight + 1000)
+    await new Promise(resolve => setTimeout(resolve, untilMidnight + 1000))
+}
+
 test('Projects restores the list and report navigation preserves dates and supported filters', async ({ page }) => {
+    await waitOutMidnight()
     const username = 'browser-test'
     const password = randomUUID()
     const signup = await page.request.post('/signup', {
