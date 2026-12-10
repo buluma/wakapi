@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,6 +97,11 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 		Query:           strings.TrimSpace(q.Get("q")),
 		Sort:            q.Get("sort"),
 		Compact:         q.Get("view") == "list",
+	}
+	// ParsePageParams reads page_size only alongside page, but search, Clear, range and date links go back to
+	// the first page by leaving page out, and should keep a custom page size.
+	if size, err := strconv.Atoi(q.Get("page_size")); err == nil && q.Get("page") == "" {
+		vm.PageParams.PageSize = size
 	}
 	vm.PageParams.Page = max(1, vm.PageParams.Page)
 	vm.PageParams.PageSize = max(1, vm.PageParams.PageSize)
