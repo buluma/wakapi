@@ -128,6 +128,24 @@ func (suite *HeartbeatServiceTestSuite) TestHeartbeatService_GetLatestByUser_Cac
 	suite.HeartbeatRepository.AssertNumberOfCalls(suite.T(), "GetLatestByUser", 1)
 }
 
+func (suite *HeartbeatServiceTestSuite) TestHeartbeatService_GetFirstByUser_FirstHeartbeatClearsEmptyCache() {
+	first := time.Unix(100, 0)
+	suite.HeartbeatRepository.On("GetRangeByUser", suite.user).Return(&models.RangeByUser{}, nil).Once()
+	suite.HeartbeatRepository.On("GetRangeByUser", suite.user).Return(&models.RangeByUser{First: models.CustomTime(first)}, nil).Once()
+
+	result, err := suite.sut.GetFirstByUser(suite.user)
+	suite.Require().NoError(err)
+	suite.True(result.IsZero())
+
+	// A user's first heartbeat replaces the cached "no data".
+	suite.publishHeartbeat(createTestHeartbeatAt(1, suite.user.ID, "p1", first))
+	suite.Eventually(func() bool {
+		result, err := suite.sut.GetFirstByUser(suite.user)
+		return err == nil && result.Equal(first)
+	}, 2*time.Second, 20*time.Millisecond)
+	suite.HeartbeatRepository.AssertExpectations(suite.T())
+}
+
 func (suite *HeartbeatServiceTestSuite) TestHeartbeatService_LatestCacheNotEagerlyPopulatedByEvents() {
 	suite.publishHeartbeat(createTestHeartbeatAt(1, suite.user.ID, "p1", time.Unix(100, 0)))
 

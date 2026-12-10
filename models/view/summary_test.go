@@ -68,3 +68,13 @@ func TestNewHourlyBreakdownItems_SetsEndTime(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, t0.Add(90*time.Second), items[0].ToTime)
 }
+
+func TestSummaryViewModelFirstDataDate(t *testing.T) {
+	nairobi, err := time.LoadLocation("Africa/Nairobi")
+	require.NoError(t, err)
+	vm := SummaryViewModel{SummaryParams: &models.SummaryParams{From: time.Unix(0, 0).In(nairobi)}}
+	assert.Empty(t, vm.FirstDataDate(), "no data, no start date")
+
+	vm.UserFirstData = time.Date(2025, 3, 4, 22, 30, 0, 0, time.UTC)
+	assert.Equal(t, "2025-03-05", vm.FirstDataDate(), "the first day is taken in the summary's time zone")
+}
