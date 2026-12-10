@@ -1,6 +1,8 @@
 const reportIntervals = { last_7_days: '7', last_30_days: '30', year: 'ytd', any: 'all' }
 
 function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange, today, minDate, extraRanges = []}) {
+    const through = reportRange ? toDate : shiftDate(toDate, -1)
+
     return {
         $template: '#time-picker-template',
         $delimiters: ['${', '}'],
@@ -8,12 +10,20 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
             showDropdownTimepicker: false
         },
         fromDate: fromDate,
-        toDate: toDate,
+        toDate: through,
         timeSelection,
         reportRange,
         extraRanges,
         today,
         minDate,
+        get activeDates() {
+            const first = new Date(`${fromDate}T00:00:00Z`)
+            const last = new Date(`${through}T00:00:00Z`)
+            if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return ''
+            if (last < first) return ''
+            const format = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'})
+            return first.getTime() === last.getTime() ? format.format(first) : format.formatRange(first, last)
+        },
         reportQuery(range) {
             const query = new URLSearchParams(window.location.search)
             for (const key of ['interval', 'from', 'to', 'start', 'end', 'page']) query.delete(key)
@@ -57,8 +67,8 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
                 return d
             }
 
-            const from = parse(this.fromDate)
-            const to = parse(this.toDate)
+            const from = parse(fromDate)
+            const to = parse(toDate)
             if (reportRange) to.setUTCDate(to.getUTCDate() + 1)
             if (isNaN(from) || isNaN(to) || to <= from) return null
 
@@ -156,7 +166,7 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
             query.delete('interval')
             query.delete('start')
             query.set('from', this.fromDate)
-            query.set('to', this.toDate)
+            query.set('to', shiftDate(this.toDate, 1))
             this.state.showDropdownTimepicker = false
             window.location.search = query.toString()
         },
@@ -172,10 +182,12 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
                 const ref = document.getElementById(`time-option-${standardRange}`)
                 this.timeSelection = ref?.childNodes[0]?.textContent.trim()
                     || extraRanges.find(option => option.value === reportRange)?.label
-                    || (reportRange === 'custom' ? `${fromDate} – ${toDate}` : timeSelection)
+                    || (reportRange === 'custom' ? 'Custom range' : timeSelection)
             } else if (query.has('interval')) {
                 const refEl = document.getElementById(`time-option-${query.get('interval')}`)
-                this.timeSelection = refEl ? refEl.childNodes[0].textContent : 'Unknown'
+                this.timeSelection = refEl ? refEl.childNodes[0].textContent.trim() : timeSelection
+            } else if (!query.has('from') && !query.has('start')) {
+                this.timeSelection = 'Today'
             }
 
             // Time picker keyboard shortcuts
@@ -186,6 +198,13 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
             })
         }
     }
+}
+
+function shiftDate(value, days) {
+    const date = new Date(`${value}T00:00:00Z`)
+    if (Number.isNaN(date.getTime())) return value
+    date.setUTCDate(date.getUTCDate() + days)
+    return date.toISOString().slice(0, 10)
 }
 
 document.addEventListener('DOMContentLoaded', () => {

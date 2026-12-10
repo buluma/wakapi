@@ -9,11 +9,17 @@ import (
 	"github.com/muety/wakapi/utils"
 )
 
+const DefaultProjectsPageSize = 24
+
 type ProjectsViewModel struct {
 	SharedLoggedInViewModel
 	Projects               []*models.ProjectStats
 	PageParams             *utils.PageParams
 	Query                  string
+	Sort                   string
+	Compact                bool
+	TotalProjects          int
+	HasNext                bool
 	DatePicker             ReportDatePicker
 	DateQuery              url.Values
 	SummaryFrom, SummaryTo string
@@ -37,14 +43,6 @@ func (s *ProjectsViewModel) LangIcon(lang string) string {
 	return GetLanguageIcon(lang)
 }
 
-func (s *ProjectsViewModel) MaxHeartbeatCount() int64 {
-	highest := int64(1)
-	for _, project := range s.Projects {
-		highest = max(highest, project.Count)
-	}
-	return highest
-}
-
 func (s *ProjectsViewModel) WithSuccess(m string) *ProjectsViewModel {
 	s.SetSuccess(m)
 	return s
@@ -55,30 +53,60 @@ func (s *ProjectsViewModel) WithError(m string) *ProjectsViewModel {
 	return s
 }
 
-func (s *ProjectsViewModel) PageLink(page int) string {
+func (s *ProjectsViewModel) listQuery() url.Values {
 	q := maps.Clone(s.DateQuery)
 	if q == nil {
 		q = make(url.Values)
 	}
-	q.Set("page", strconv.Itoa(page))
+	if s.Sort != "" && s.Sort != "recent" {
+		q.Set("sort", s.Sort)
+	}
+	if s.Compact {
+		q.Set("view", "list")
+	}
+	if s.HasCustomPageSize() {
+		q.Set("page_size", strconv.Itoa(s.PageParams.PageSize))
+	}
 	if s.Query != "" {
 		q.Set("q", s.Query)
 	}
+	return q
+}
+
+func (s *ProjectsViewModel) HasCustomPageSize() bool {
+	return s.PageParams.PageSize != DefaultProjectsPageSize
+}
+
+func (s *ProjectsViewModel) PageLink(page int) string {
+	q := s.listQuery()
+	q.Set("page", strconv.Itoa(page))
 	return "projects?" + q.Encode()
 }
 
 func (s *ProjectsViewModel) ClearSearchLink() string {
-	if len(s.DateQuery) == 0 {
-		return "projects"
-	}
-	return "projects?" + s.DateQuery.Encode()
+	q := s.listQuery()
+	q.Del("q")
+	return "projects?" + q.Encode()
+}
+
+func (s *ProjectsViewModel) RangeLink(selection string) string {
+	q := s.listQuery()
+	q.Set("range", selection)
+	q.Del("start")
+	q.Del("end")
+	return "projects?" + q.Encode()
 }
 
 func (s *ProjectsViewModel) ProjectLink(project string) string {
 	q := url.Values{"project": {project}}
+	listParams := s.listQuery()
+	listParams.Set("page", strconv.Itoa(s.PageParams.Page))
+	q.Set("projects_query", listParams.Encode())
 	if s.SummaryFrom != "" {
 		q.Set("from", s.SummaryFrom)
 		q.Set("to", s.SummaryTo)
+	} else if s.DatePicker.ReportRange == "all" {
+		q.Set("interval", "any")
 	}
 	return "summary?" + q.Encode()
 }

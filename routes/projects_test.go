@@ -6,6 +6,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,8 +104,8 @@ func TestProjectsPageShowsRollup(t *testing.T) {
 			for _, unwanted := range tc.unwanted {
 				require.NotContains(t, body, unwanted)
 			}
-			// Only the projects on the page are rolled up, over the selected days.
-			require.Equal(t, []string{"app", "quiet"}, tc.rollup.projects)
+			// The page rolls up the full date range once so sort order can use the same figures.
+			require.Nil(t, tc.rollup.projects)
 			require.Equal(t, first, tc.rollup.from)
 			require.Equal(t, first.AddDate(0, 0, 7), tc.rollup.to)
 		})
@@ -168,7 +169,11 @@ func TestProjectsPageRemembersRange(t *testing.T) {
 
 	requireRedirect(projects, url.Values{"range": {"today"}})
 	require.Empty(t, projectService.Calls)
-	require.Equal(t, http.StatusOK, request(projects+"?range=today").Code)
+	emptyToday := request(projects + "?range=today")
+	require.Equal(t, http.StatusOK, emptyToday.Code)
+	require.Contains(t, emptyToday.Body.String(), "No project activity today.")
+	require.Contains(t, emptyToday.Body.String(), `href="projects?range=yesterday"`)
+	require.Contains(t, emptyToday.Body.String(), `href="projects?range=7"`)
 	require.Equal(t, http.StatusOK, request(projects+"?range=yesterday").Code)
 	require.Equal(t, http.StatusNoContent, request("/wakapi/summary").Code)
 	requireRedirect(projects+"?q=app&page=2", url.Values{"range": {"yesterday"}, "q": {"app"}, "page": {"2"}})
@@ -192,6 +197,45 @@ func TestProjectsPageRemembersRange(t *testing.T) {
 	response := request(projects + "?range=all")
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Contains(t, response.Body.String(), `name="range" value="all"`)
-	require.Contains(t, response.Body.String(), `href="projects?page=2&amp;range=all"`)
+	require.NotContains(t, response.Body.String(), `aria-label="Projects pages"`)
 	requireRedirect(projects, url.Values{"range": {"all"}})
+}
+
+func TestProjectsPageSortsBeforePagination(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	config.Set(config.Empty())
+	Init()
+
+	user := &models.User{ID: "user", Location: "UTC"}
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	heartbeatService.On("GetRangeByUser", user).Return((*models.RangeByUser)(nil), nil)
+	stats := []*models.ProjectStats{{Project: "Zulu"}, {Project: "Beta"}, {Project: "Alpha"}}
+	projectService := new(mocks.ProjectServiceMock)
+	projectService.On("GetUserProjectStats", user, mock.Anything, mock.Anything, "app", mock.Anything, false).Return(stats, nil)
+	rollup := &projectRollupServiceStub{rollups: models.NewProjectRollups(map[string]time.Duration{"Alpha": 2 * time.Hour, "Beta": 3 * time.Hour, "Zulu": time.Hour}, nil, func(s string) string { return s }, nil)}
+	handler := NewProjectsHandler(nil, heartbeatService, projectService, rollup)
+	httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		middlewares.SetPrincipal(r, user)
+		handler.GetIndex(w, r)
+	}))
+
+	for _, tc := range []struct {
+		sort, first, next string
+	}{{"time", "Beta", "Alpha"}, {"name", "Alpha", "Beta"}} {
+		response := httptest.NewRecorder()
+		httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects?range=today&q=app&page=1&page_size=2&view=list&sort="+tc.sort, nil))
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		first, next := strings.Index(body, ">"+tc.first+"</a>"), strings.Index(body, ">"+tc.next+"</a>")
+		require.GreaterOrEqual(t, first, 0)
+		require.Greater(t, next, first)
+		require.NotContains(t, body, ">Zulu</a>")
+		require.Contains(t, body, "projects?page=2&amp;page_size=2&amp;q=app&amp;range=today&amp;sort="+tc.sort+"&amp;view=list")
+		require.Contains(t, body, "projects_query=page%3D1%26page_size%3D2%26q%3Dapp%26range%3Dtoday%26sort%3D"+tc.sort+"%26view%3Dlist")
+	}
+	require.Equal(t, "Zulu", stats[0].Project, "the service's cached slice keeps its original order")
 }

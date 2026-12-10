@@ -173,6 +173,31 @@ func (s SummaryViewModel) ClearBranchLink() string {
 	return "summary?" + q.Encode()
 }
 
+func (s SummaryViewModel) BackToProjectsLink() string {
+	q, _ := url.ParseQuery(s.RawQuery)
+	listParams, _ := url.ParseQuery(q.Get("projects_query"))
+	projectQuery := make(url.Values)
+	for _, key := range []string{"range", "start", "end", "q", "sort", "view", "page", "page_size"} {
+		if value := listParams.Get(key); value != "" {
+			projectQuery.Set(key, value)
+		}
+	}
+	if len(projectQuery) == 0 {
+		return "projects"
+	}
+	return "projects?" + projectQuery.Encode()
+}
+
+func (s SummaryViewModel) TopProjectLink(project string) string {
+	q, _ := url.ParseQuery(s.RawQuery)
+	q.Set("project", project)
+	return "summary?" + q.Encode()
+}
+
+func (s SummaryViewModel) HasCodingTime() bool {
+	return s.TotalTimeByKey(models.SummaryCategory, "ai coding")+s.TotalTimeByKey(models.SummaryCategory, "coding") > 0
+}
+
 func (s SummaryViewModel) UserDataExpiring() bool {
 	cfg := conf.Get()
 	return cfg.Subscriptions.Enabled &&

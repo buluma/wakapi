@@ -12,10 +12,49 @@ import (
 	"github.com/muety/wakapi/middlewares"
 	"github.com/muety/wakapi/mocks"
 	"github.com/muety/wakapi/models"
+	"github.com/muety/wakapi/models/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDashboardOverview(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	cfg := config.Empty()
+	config.Set(cfg)
+	Init()
+
+	from := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	vm := view.SummaryViewModel{
+		SharedLoggedInViewModel: view.SharedLoggedInViewModel{
+			SharedViewModel: view.NewSharedViewModel(cfg, nil),
+			User:            &models.User{ID: "user", Location: "UTC", HasData: true},
+		},
+		Summary: &models.Summary{
+			Projects: models.SummaryItems{{Type: models.SummaryProject, Key: "app", Total: 5400}},
+		},
+		SummaryParams: &models.SummaryParams{From: from, To: from.AddDate(0, 0, 1), Filters: &models.Filters{}},
+		RawQuery:      "interval=yesterday",
+	}
+
+	response := httptest.NewRecorder()
+	require.NoError(t, templates[config.SummaryTemplate].Execute(response, vm))
+	body := response.Body.String()
+	require.Contains(t, body, `href="summary?interval=yesterday&amp;project=app"`)
+	require.Contains(t, body, "No coding time recorded")
+	timeline := strings.Index(body, `id="chart-hourly"`)
+	require.GreaterOrEqual(t, timeline, 0)
+	require.Greater(t, strings.Index(body, `id="chart-projects"`), timeline)
+
+	vm.Categories = models.SummaryItems{{Type: models.SummaryCategory, Key: "coding", Total: 5400}}
+	response = httptest.NewRecorder()
+	require.NoError(t, templates[config.SummaryTemplate].Execute(response, vm))
+	require.Contains(t, response.Body.String(), "<dd>0%</dd>")
+}
 
 func TestProjectAIReportLink(t *testing.T) {
 	tz, err := time.LoadLocation("Africa/Nairobi")
@@ -67,9 +106,10 @@ func TestSummaryProjectDetails(t *testing.T) {
 		want     []string
 		unwanted []string
 	}{
-		{name: "AI summary and entity bubbles", query: "project=app", rollup: &projectRollupServiceStub{rollups: rollups},
+		{name: "AI summary, entity bubbles, and Projects return link", query: "project=app&projects_query=range%3Dyesterday%26q%3Dapp%26sort%3Dtime%26view%3Dlist%26page%3D2", rollup: &projectRollupServiceStub{rollups: rollups},
 			want: []string{`id="project-ai-summary"`, "1 hrs 30 mins", "75%", "Prompt and token details", "Estimated AI cost", "$10.00", "Cost estimate details", "Avg. prompts per session with prompts",
 				`href="ai?end=2025-01-01&amp;project=app&amp;range=custom&amp;start=2025-01-01"`,
+				`href="projects?page=2&amp;q=app&amp;range=yesterday&amp;sort=time&amp;view=list"`,
 				`id="entity-bubbles-container"`, `aria-label="summary.go, 1h 30m 00s"`, `title="/home/me/app/routes/summary.go · 1h 30m 00s"`,
 				`<time datetime="PT600S">0h 10m 00s</time>`, `--bubble-size: 1`},
 			unwanted: []string{`id="ai-coding-heading"`, "Branch <strong>"}},

@@ -2,8 +2,8 @@
 {{ if or .HasAIActivity .HasHumanLineChanges }}
 <dl class="project-rollup">
     <div class="project-rollup-wide">
-        <dt>AI share of recorded changes</dt>
-        <dd>{{ if .AIShareMetric.Valid }}{{ .AIShareMetric.Percent }}{{ else }}<span class="project-rollup-unavailable">No data</span>{{ end }}</dd>
+        <dt title="AI share of recorded lines added and removed">AI share of recorded line changes</dt>
+        <dd>{{ if .AIShareMetric.Valid }}{{ .AIShareMetric.Percent }}{{ else }}<span class="project-rollup-unavailable">Not enough line-change data</span>{{ end }}</dd>
     </div>
     <div><dt>AI lines</dt><dd>{{ comma .AILineChanges "" }}</dd></div>
     <div><dt>Human lines</dt><dd>{{ if .HasHumanLineChanges }}{{ comma .HumanLineChanges "" }}{{ else }}<span class="project-rollup-unavailable">No data</span>{{ end }}</dd></div>

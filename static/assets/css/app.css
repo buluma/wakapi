@@ -98,6 +98,39 @@ main {
     @apply flex items-center text-sm font-semibold space-x-2 rounded hover:bg-card py-2 px-4 cursor-pointer;
 }
 
+.menu-item[aria-current="page"] {
+    @apply bg-card;
+    box-shadow: inset 0 -2px rgb(var(--accent));
+}
+
+.dashboard-kpis {
+    @apply grid w-full gap-2 mb-4 sm:grid-cols-3;
+}
+
+.dashboard-kpis > div {
+    @apply min-w-0 rounded bg-card p-4;
+}
+
+.dashboard-kpis dt, .dashboard-context dt, .dashboard-kpi-note {
+    @apply text-sm text-secondary;
+}
+
+.dashboard-kpis dd:not(.dashboard-kpi-note) {
+    @apply text-xl font-semibold break-words;
+}
+
+.dashboard-kpis .dashboard-total {
+    @apply border-l-4 border-accent;
+}
+
+.dashboard-kpis .dashboard-total dd {
+    @apply text-3xl;
+}
+
+.dashboard-context {
+    @apply flex flex-wrap w-full gap-x-8 gap-y-2 mb-4 text-sm;
+}
+
 .submenu-item {
     @apply hover:bg-focused rounded p-1 text-right;
 }
