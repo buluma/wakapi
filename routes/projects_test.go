@@ -3,7 +3,9 @@ package routes
 import (
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -107,4 +109,89 @@ func TestProjectsPageShowsRollup(t *testing.T) {
 			require.Equal(t, first.AddDate(0, 0, 7), tc.rollup.to)
 		})
 	}
+}
+
+func TestProjectsPageRemembersRange(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		config.InitializeCookies()
+		templates = oldTemplates
+	})
+	cfg := config.Empty()
+	cfg.Server.BasePath = "/wakapi"
+	cfg.Security.InsecureCookies = true
+	config.Set(cfg)
+	config.InitializeCookies()
+	Init()
+
+	user := &models.User{ID: "user", Location: "UTC"}
+	first := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	retained := &models.RangeByUser{First: models.CustomTime(first)}
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	heartbeatService.On("GetRangeByUser", user).Return(retained, nil)
+	projectService := new(mocks.ProjectServiceMock)
+	projectService.On("GetUserProjectStats", user, mock.Anything, mock.Anything, "", mock.Anything, false).Return(nil, nil)
+	handler := NewProjectsHandler(nil, heartbeatService, projectService, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/wakapi/summary", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("/wakapi/projects", func(w http.ResponseWriter, r *http.Request) {
+		middlewares.SetPrincipal(r, user)
+		handler.GetIndex(w, r)
+	})
+	httpHandler := middlewares.NewSharedDataMiddleware()(mux)
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	request := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "http://example.com"+path, nil)
+		for _, cookie := range jar.Cookies(req.URL) {
+			req.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		httpHandler.ServeHTTP(response, req)
+		jar.SetCookies(req.URL, response.Result().Cookies())
+		return response
+	}
+	const projects = "/wakapi/projects"
+	requireRedirect := func(path string, want url.Values) {
+		t.Helper()
+		response := request(path)
+		require.Equal(t, http.StatusFound, response.Code)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		require.Equal(t, projects, location.Path)
+		require.Equal(t, want, location.Query())
+	}
+
+	requireRedirect(projects, url.Values{"range": {"today"}})
+	require.Empty(t, projectService.Calls)
+	require.Equal(t, http.StatusOK, request(projects+"?range=today").Code)
+	require.Equal(t, http.StatusOK, request(projects+"?range=yesterday").Code)
+	require.Equal(t, http.StatusNoContent, request("/wakapi/summary").Code)
+	requireRedirect(projects+"?q=app&page=2", url.Values{"range": {"yesterday"}, "q": {"app"}, "page": {"2"}})
+	require.Equal(t, http.StatusOK, request(projects+"?range=yesterday").Code)
+	require.Len(t, projectService.Calls, 3)
+	today := insightsMidnight(time.Now().UTC())
+	require.Equal(t, today, projectService.Calls[0].Arguments.Get(1))
+	require.Equal(t, today.AddDate(0, 0, 1), projectService.Calls[0].Arguments.Get(2))
+	require.Equal(t, today.AddDate(0, 0, -1), projectService.Calls[2].Arguments.Get(1))
+	require.Equal(t, today, projectService.Calls[2].Arguments.Get(2))
+
+	require.Equal(t, http.StatusBadRequest, request(projects+"?range=invalid").Code)
+	requireRedirect(projects, url.Values{"range": {"yesterday"}})
+	require.Equal(t, http.StatusOK, request(projects+"?range=custom&start=2025-01-01&end=2025-01-07").Code)
+	requireRedirect(projects, url.Values{"range": {"custom"}, "start": {"2025-01-01"}, "end": {"2025-01-07"}})
+
+	require.Equal(t, http.StatusOK, request(projects+"?range=2025").Code)
+	retained.First = models.CustomTime(first.AddDate(1, 0, 0))
+	requireRedirect(projects+"?range=2025", url.Values{"range": {"today"}})
+
+	response := request(projects + "?range=all")
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Contains(t, response.Body.String(), `name="range" value="all"`)
+	require.Contains(t, response.Body.String(), `href="projects?page=2&amp;range=all"`)
+	requireRedirect(projects, url.Values{"range": {"all"}})
 }
