@@ -89,4 +89,16 @@ test('Projects restores the list and report navigation preserves dates and suppo
     await expect(page).toHaveURL(/\/summary\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/)
     const saved = (await page.context().cookies()).find(c => c.name === 'wakapi_summary_interval')
     expect(saved?.value).not.toBe('any')
+
+    // All time starts at the first recorded day, not the Unix epoch, and project links leave the saved range alone.
+    const allTimeCaption = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(yesterday, new Date())
+    await page.goto('/projects?range=all')
+    await page.getByRole('link', { name: 'boreal-project', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/summary\\?from=${day}&project=boreal-project&projects_query=[^&]+&to=\\d{4}-\\d{2}-\\d{2}$`))
+    await expect(page.locator('#current-time-selection + span')).toHaveText(allTimeCaption)
+    const afterProject = (await page.context().cookies()).find(c => c.name === 'wakapi_summary_interval')
+    expect(afterProject?.value).not.toBe('any')
+    await page.goto('/summary?interval=any')
+    await expect(page.locator('#current-time-selection')).toHaveText('All Time')
+    await expect(page.locator('#current-time-selection + span')).toHaveText(allTimeCaption)
 })

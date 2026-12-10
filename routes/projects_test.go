@@ -239,3 +239,37 @@ func TestProjectsPageSortsBeforePagination(t *testing.T) {
 	}
 	require.Equal(t, "Zulu", stats[0].Project, "the service's cached slice keeps its original order")
 }
+
+func TestProjectsAllTimeLinksUseDates(t *testing.T) {
+	oldConfig, oldTemplates := config.Get(), templates
+	t.Cleanup(func() {
+		config.Set(oldConfig)
+		templates = oldTemplates
+	})
+	config.Set(config.Empty())
+	Init()
+
+	user := &models.User{ID: "user", Location: "UTC"}
+	first := time.Date(2025, 1, 1, 15, 0, 0, 0, time.UTC)
+	stats := []*models.ProjectStats{{Project: "app", Count: 1, First: models.CustomTime(first), Last: models.CustomTime(first)}}
+	heartbeatService := new(mocks.HeartbeatServiceMock)
+	projectService := new(mocks.ProjectServiceMock)
+	heartbeatService.On("GetRangeByUser", user).Return(&models.RangeByUser{First: models.CustomTime(first)}, nil).Once()
+	projectService.On("GetUserProjectStats", user, time.Time{}, time.Time{}, "", mock.Anything, false).Return(stats, nil).Once()
+
+	handler := NewProjectsHandler(nil, heartbeatService, projectService, &projectRollupServiceStub{})
+	httpHandler := middlewares.NewSharedDataMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		middlewares.SetPrincipal(r, user)
+		handler.GetIndex(w, r)
+	}))
+	response := httptest.NewRecorder()
+	httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects?range=all", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+
+	// The summary page saves any interval param as the Dashboard's default range, so All time is sent as dates.
+	body := response.Body.String()
+	require.Contains(t, body, `href="summary?from=2025-01-01&amp;project=app&amp;`)
+	require.Regexp(t, `projects_query=[^"]+&amp;to=\d{4}-\d{2}-\d{2}"`, body)
+	require.NotContains(t, body, "interval=any")
+	projectService.AssertExpectations(t)
+}

@@ -124,10 +124,11 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 		return vm.WithError(err.Error())
 	}
 	vm.DateQuery = dateQuery
+	// All time links to the summary with dates too: the summary page saves any interval param as the Dashboard's default range.
+	vm.SummaryFrom, vm.SummaryTo = picker.FromDate, window.End.Format(time.DateOnly)
 	var from, to time.Time
 	if picker.ReportRange != "all" {
 		from, to = window.Start, window.End
-		vm.SummaryFrom, vm.SummaryTo = picker.FromDate, to.Format(time.DateOnly)
 	}
 	projects, err := h.projectService.GetUserProjectStats(user, from, to, vm.Query, nil, false)
 	if err != nil {

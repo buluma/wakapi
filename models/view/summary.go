@@ -193,6 +193,19 @@ func (s SummaryViewModel) TopProjectLink(project string) string {
 	return "summary?" + q.Encode()
 }
 
+// FirstDataDate is the user's first recorded day in the summary's time zone, or "" without data. The time
+// picker shows it as the start of All Time, whose From is the Unix epoch.
+func (s SummaryViewModel) FirstDataDate() string {
+	if s.UserFirstData.IsZero() {
+		return ""
+	}
+	first := s.UserFirstData
+	if s.SummaryParams != nil {
+		first = first.In(s.SummaryParams.From.Location())
+	}
+	return first.Format(time.DateOnly)
+}
+
 func (s SummaryViewModel) HasCodingTime() bool {
 	return s.TotalTimeByKey(models.SummaryCategory, "ai coding")+s.TotalTimeByKey(models.SummaryCategory, "coding") > 0
 }

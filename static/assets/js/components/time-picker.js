@@ -1,6 +1,14 @@
 const reportIntervals = { last_7_days: '7', last_30_days: '30', year: 'ytd', any: 'all' }
+const allTimeIntervals = ['any', 'all_time', 'All Time', 'all']
 
-function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange, today, minDate, extraRanges = []}) {
+// The selected interval: a report page's range, or the summary page's interval param.
+function currentInterval(reportRange) {
+    const params = new URLSearchParams(window.location.search)
+    return reportRange || params.get('interval') || params.get('start')  // start is a server-side alias for interval (see helpers.ParseSummaryParams)
+}
+
+// firstDate is the summary page's first recorded day, shown as the start of All Time in place of the Unix epoch.
+function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange, today, minDate, extraRanges = [], firstDate}) {
     const through = reportRange ? toDate : shiftDate(toDate, -1)
 
     return {
@@ -17,7 +25,12 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
         today,
         minDate,
         get activeDates() {
-            const first = new Date(`${fromDate}T00:00:00Z`)
+            let start = fromDate
+            if (!reportRange && allTimeIntervals.includes(currentInterval(reportRange))) {
+                if (!firstDate) return ''
+                start = firstDate
+            }
+            const first = new Date(`${start}T00:00:00Z`)
             const last = new Date(`${through}T00:00:00Z`)
             if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return ''
             if (last < first) return ''
@@ -102,9 +115,8 @@ function TimePicker({fromDate, toDate, timeSelection = 'Date range', reportRange
                 'ytd': ['months', 12],
                 'last-year': ['months', 12],
             }
-            const params = new URLSearchParams(window.location.search)
-            const interval = reportRange || params.get('interval') || params.get('start')  // start is a server-side alias for interval (see helpers.ParseSummaryParams)
-            if (['any', 'all_time', 'All Time', 'all'].includes(interval)) return null  // no shifting for all time interval
+            const interval = currentInterval(reportRange)
+            if (allTimeIntervals.includes(interval)) return null  // no shifting for all time interval
 
             let step = namedSteps[interval]
             if (reportRange && /^\d{4}$/.test(reportRange)) step = ['months', 12]

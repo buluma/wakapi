@@ -105,8 +105,6 @@ func (s *ProjectsViewModel) ProjectLink(project string) string {
 	if s.SummaryFrom != "" {
 		q.Set("from", s.SummaryFrom)
 		q.Set("to", s.SummaryTo)
-	} else if s.DatePicker.ReportRange == "all" {
-		q.Set("interval", "any")
 	}
 	return "summary?" + q.Encode()
 }
