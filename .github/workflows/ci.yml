@@ -60,6 +60,28 @@ jobs:
     - name: Check generated and precompressed assets
       run: ./scripts/check_web_assets.sh
 
+  browser:
+    name: Browser regression tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-go@v6
+      with:
+        go-version: ^1.27
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - run: npx --yes yarn@1.22.22 install --frozen-lockfile --non-interactive
+
+    - run: npx playwright install --with-deps --only-shell chromium
+
+    - run: npm run test:browser
+
   migration:
     name: Migration tests
     runs-on: ubuntu-24.04
