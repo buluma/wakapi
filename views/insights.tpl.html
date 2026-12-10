@@ -9,7 +9,7 @@
     <header class="insights-header">
         <div>
             <h1 class="h1">Insights</h1>
-            {{ if .Start }}<p class="text-secondary">{{ .Start }} – {{ .Through }} · {{ .Zone }}</p>{{ end }}
+            {{ if .Start }}<p class="text-secondary">{{ .Zone }}</p>{{ end }}
             {{ if and (not .First.IsZero) (not .Last.IsZero) }}
             <p class="text-sm text-secondary">
                 Retained activity from <time datetime="{{ .First.Format "2006-01-02T15:04:05Z07:00" }}">{{ .First.Format "2 Jan 2006 15:04 MST" }}</time>

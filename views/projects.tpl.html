@@ -11,7 +11,7 @@
 {{ template "menu-main.tpl.html" . }}
 
 <main class="mt-10 grow flex justify-center w-full" id="projects-page">
-    <div class="flex flex-col grow mt-10 max-available">
+    <div class="flex flex-col grow max-available">
         <div class="projects-toolbar">
             <h1 class="h1">Your Projects</h1>
             <div class="projects-controls">
@@ -19,8 +19,27 @@
                     {{ range $key, $values := .DateQuery }}{{ range $values }}
                     <input type="hidden" name="{{ $key }}" value="{{ . }}">
                     {{ end }}{{ end }}
-                    <input type="text" name="q" value="{{ .Query }}" placeholder="Search projects..." aria-label="Search projects" class="input-default text-sm max-w-sm">
-                    <button type="submit" class="btn-primary">Search</button>
+                    {{ if .HasCustomPageSize }}<input type="hidden" name="page_size" value="{{ .PageParams.PageSize }}">{{ end }}
+                    <label class="projects-control">
+                        <span>Search projects</span>
+                        <input type="search" name="q" value="{{ .Query }}" class="input-default text-sm">
+                    </label>
+                    <label class="projects-control">
+                        <span>Sort by</span>
+                        <select name="sort" class="input-default text-sm">
+                            <option value="recent" {{ if eq .Sort "recent" }}selected{{ end }}>Last active</option>
+                            <option value="time" {{ if eq .Sort "time" }}selected{{ end }}>Time spent</option>
+                            <option value="name" {{ if eq .Sort "name" }}selected{{ end }}>Name</option>
+                        </select>
+                    </label>
+                    <label class="projects-control">
+                        <span>View</span>
+                        <select name="view" class="input-default text-sm">
+                            <option value="cards" {{ if not .Compact }}selected{{ end }}>Cards</option>
+                            <option value="list" {{ if .Compact }}selected{{ end }}>List</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn-primary">Apply</button>
                     {{ if .Query }}
                     <a href="{{ .ClearSearchLink }}" class="btn-default">Clear</a>
                     {{ end }}
@@ -31,40 +50,49 @@
 
         {{ if not .Error }}
         {{ if len .Projects }}
-        {{ $maxCount := .MaxHeartbeatCount }}
         {{ $tz := .User.TZ }}
-        <ul class="projects-gallery">
+        <ul class="projects-gallery{{ if .Compact }} projects-list{{ end }}">
             {{ range $project := .Projects }}
             <li class="projects-item">
                 <article class="project-card">
-                    <h2 class="project-card-name"><a href="{{ $.ProjectLink $project.Project }}">{{ $project.Project }}</a></h2>
-                    {{ if $project.TopLanguage }}
-                    <span class="project-card-language">
-                        {{ if $.LangIcon $project.TopLanguage }}
-                        <span class="iconify inline" data-icon="{{ $.LangIcon $project.TopLanguage | urlSafe }}" aria-hidden="true"></span>
+                    <div class="project-card-heading">
+                        <h2 class="project-card-name"><a href="{{ $.ProjectLink $project.Project }}">{{ $project.Project }}</a></h2>
+                        {{ with $.Rollup $project.Project }}
+                        <strong class="project-card-time"><span class="sr-only">Time in selected range </span>{{ duration .Time }}</strong>
+                        {{ else }}
+                        <span class="project-card-dates">Time unavailable</span>
                         {{ end }}
-                        {{ $project.TopLanguage }}
-                    </span>
-                    {{ end }}
-                    {{ $first := $project.First.T.In $tz }}
-                    {{ $last := $project.Last.T.In $tz }}
-                    <span class="project-card-dates">
-                        First seen <time data-project-date="first" datetime="{{ $first.Format "2006-01-02T15:04:05Z07:00" }}">{{ $first.Format "2 Jan 2006" }}</time><br>
-                        Last activity <time data-project-date="last" datetime="{{ $last.Format "2006-01-02T15:04:05Z07:00" }}">{{ $last.Format "2 Jan 2006, 15:04 MST" }}</time>
-                    </span>
+                    </div>
+                    <div class="project-card-meta">
+                        {{ if $project.TopLanguage }}
+                        <span class="project-card-language">
+                            {{ if $.LangIcon $project.TopLanguage }}
+                            <span class="iconify inline" data-icon="{{ $.LangIcon $project.TopLanguage | urlSafe }}" aria-hidden="true"></span>
+                            {{ end }}
+                            {{ $project.TopLanguage }}
+                        </span>
+                        {{ end }}
+                        {{ $last := $project.Last.T.In $tz }}
+                        <span class="project-card-dates">Last active <time data-project-date="last" datetime="{{ $last.Format "2006-01-02T15:04:05Z07:00" }}">{{ $last.Format "2 Jan 2006, 15:04 MST" }}</time></span>
+                    </div>
+                    {{ if not $.Compact }}
                     {{ with $.Rollup $project.Project }}
-                    <p class="project-card-time"><span>Project time <span class="project-rollup-hint">incl. agent activity</span></span> <strong>{{ duration .Time }}</strong></p>
                     {{ template "project-rollup.tpl.html" . }}
                     {{ end }}
-                    <span class="project-card-count">{{ comma $project.Count "" }} {{ if eq $project.Count 1 }}heartbeat{{ else }}heartbeats{{ end }}</span>
-                    <meter class="project-card-meter" min="0" max="{{ $maxCount }}" value="{{ $project.Count }}" aria-hidden="true"></meter>
+                    <details class="project-rollup-details">
+                        <summary>Activity details</summary>
+                        {{ $first := $project.First.T.In $tz }}
+                        <span class="project-card-dates">First active in range <time data-project-date="first" datetime="{{ $first.Format "2006-01-02T15:04:05Z07:00" }}">{{ $first.Format "2 Jan 2006" }}</time></span>
+                        <span class="project-card-dates">{{ comma $project.Count "" }} {{ if eq $project.Count 1 }}heartbeat{{ else }}heartbeats{{ end }}</span>
+                    </details>
+                    {{ end }}
                 </article>
             </li>
             {{ end }}
         </ul>
-        <p class="projects-legend">Sorted by last activity. Bars compare heartbeat counts on this page. Project time includes time with AI agents; AI figures count Claude and GPT usage only.</p>
+        <p class="projects-legend">Project time includes time with AI agents. AI figures count Claude and GPT usage only.</p>
         {{ if .RollupUnavailable }}
-        <p class="projects-legend" role="status">Project time and AI activity are temporarily unavailable.</p>
+        <p class="projects-legend" role="status">Project time and AI activity are temporarily unavailable.{{ if eq .Sort "time" }} Showing projects by last activity.{{ end }}</p>
         {{ else if .Rollups }}{{ with .Rollups.Unattributed }}{{ if .HasAIActivity }}
         <section class="projects-unattributed" aria-labelledby="projects-unattributed-heading">
             <h2 id="projects-unattributed-heading" class="project-card-name">AI activity without a project</h2>
@@ -73,17 +101,28 @@
         </section>
         {{ end }}{{ end }}{{ end }}
         {{ else }}
-        {{ if .Query }}
-        <p class="text-sm text-foreground">No projects matching "{{ .Query }}" found.</p>
-        {{ else }}
-        <p class="text-sm text-foreground">No project data available, yet... Go start coding! 🤓</p>
-        {{ end }}
+        <div class="projects-empty">
+            {{ if .TotalProjects }}
+            <p>No projects on this page.</p>
+            <a class="link" href="{{ .PageLink 1 }}">Back to page 1</a>
+            {{ else }}
+            <p>{{ if .Query }}No projects matching "{{ .Query }}" in this range.{{ else if eq .DatePicker.ReportRange "today" }}No project activity today.{{ else if eq .DatePicker.ReportRange "yesterday" }}No project activity yesterday.{{ else }}No project activity in this range.{{ end }}</p>
+            <div class="projects-empty-actions">
+                {{ if .Query }}<a class="link" href="{{ .ClearSearchLink }}">Clear search</a>{{ end }}
+                {{ if ne .DatePicker.ReportRange "yesterday" }}<a class="link" href="{{ .RangeLink "yesterday" }}">Yesterday</a>{{ end }}
+                {{ if ne .DatePicker.ReportRange "7" }}<a class="link" href="{{ .RangeLink "7" }}">Past 7 days</a>{{ end }}
+            </div>
+            {{ end }}
+        </div>
         {{ end }}
 
-        <div class="mt-16 flex justify-center">
-            <a class="bg-focused hover:bg-card text-small text-foreground py-2 px-4 rounded-l-full mr-px text-center text-sm {{ if le .PageParams.Page 1 }}disabled{{ end }}" style="width: 90px" href="{{ .PageLink (add .PageParams.Page -1) }}">Previous</a>
-            <a class="bg-focused hover:bg-card text-small text-foreground py-2 px-4 rounded-r-full ml-px text-center text-sm {{ if lt (len .Projects) .PageParams.PageSize }}disabled{{ end }}" style="width: 90px" href="{{ .PageLink (add .PageParams.Page 1) }}">Next</a>
-        </div>
+        {{ if or (gt .PageParams.Page 1) .HasNext }}
+        <nav class="projects-pagination" aria-label="Projects pages">
+            {{ if gt .PageParams.Page 1 }}<a class="btn-default" href="{{ .PageLink (add .PageParams.Page -1) }}">Previous</a>{{ end }}
+            <span>Page {{ .PageParams.Page }}</span>
+            {{ if .HasNext }}<a class="btn-default" href="{{ .PageLink (add .PageParams.Page 1) }}">Next</a>{{ end }}
+        </nav>
+        {{ end }}
         {{ end }}
     </div>
 </main>

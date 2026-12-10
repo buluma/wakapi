@@ -1,16 +1,16 @@
-<script type="module" src="assets/js/components/menu-main.js"></script>
+<script type="module" src="assets/js/components/menu-main.js?v={{ getCacheBuster }}"></script>
 
 <div class="flex justify-between space-x-4 items-center relative flex-wrap sm:flex-nowrap no-print" id="main-menu" v-scope @vue:mounted="mounted">
     <div class="mr-8 hidden lg:inline-block shrink-0">
     {{ template "logo.tpl.html" }}
     </div>
 
-    <a class="menu-item" href="summary">
+    <a class="menu-item" href="summary" aria-label="Dashboard">
         <span class="iconify inline text-2xl text-secondary" data-icon="ic:round-dashboard"></span>
         <span class="text-foreground hidden lg:inline-block">Dashboard</span>
     </a>
 
-    <a class="menu-item" href="projects">
+    <a class="menu-item" href="projects" aria-label="Projects">
         <span class="iconify inline text-2xl text-secondary p-px" data-icon="octicon:project-16"></span>
         <span class="text-foreground hidden lg:inline-block">Projects</span>
     </a>
@@ -75,7 +75,7 @@
         </div>
     </div>
 
-    <a class="menu-item" href="settings">
+    <a class="menu-item" href="settings" aria-label="Settings">
         <span class="iconify inline text-2xl text-secondary" data-icon="ci:settings-filled"></span>
         <span class="text-secondary hidden lg:inline-block">Settings</span>
     </a>

@@ -70,46 +70,43 @@
         <div class="flex-shrink-1 sm:flex-shrink-0" v-scope="TimePicker({
             fromDate: '{{ .From | simpledate }}',
             toDate: '{{ .To | ceildate | simpledate }}',
-            timeSelection: '{{ .From | date }} - {{ .To | ceildate | date }}'
+            timeSelection: 'Selected range'
         })" @vue:mounted="mounted"></div>
     </div>
 
-    <main class="flex flex-col items-center mt-4 md:mt-16 grow">
+    <main class="flex flex-col items-center mt-4 md:mt-8 grow">
 
         {{ if .SharedLoggedInViewModel.User.HasData }}
 
         {{ if not .IsProjectDetails }}
-        <!-- KPIs -->
-        <div class="w-full mb-4 grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 no-break">
-            <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
-                <span class="text-xs text-muted font-semibold">Total Time</span>
-                <span class="font-semibold text-xl truncate" title="{{ .TotalTime | duration }}">{{ .TotalTime | duration }}</span>
-                <span class="text-xs text-muted" title="(your oldest heartbeat in selected range)" style="margin-bottom: -8px">after {{ .FromTime.T | datetime }}</span>
+        <dl class="dashboard-kpis">
+            <div class="dashboard-total">
+                <dt>Total time</dt>
+                <dd>{{ .TotalTime | duration }}</dd>
             </div>
-            <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
-                <span class="text-xs text-muted font-semibold">Total Heartbeats</span>
-                <span class="font-semibold text-xl truncate" title="{{ .NumHeartbeats }}">{{ .NumHeartbeats }}</span>
+            <div>
+                <dt>Top project</dt>
+                {{ $project := .MaxKnownByToString 0 }}
+                <dd>{{ if ne $project "-" }}<a class="link" href="{{ .TopProjectLink $project }}">{{ $project }}</a>{{ else }}—{{ end }}</dd>
             </div>
-            <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
-                <span class="text-xs text-muted font-semibold">Top Project</span>
-                <span class="font-semibold text-xl truncate" title="{{ .MaxKnownByToString 0 }}">{{ .MaxKnownByToString 0 }}</span>
+            <div>
+                <dt>AI share of coding time</dt>
+                <dd>{{ if .HasCodingTime }}{{ printf "%.0f%%" (mulf64 (.Summary.CategoryRatio "ai coding" "ai coding" "coding") 100) }}{{ else }}<span class="text-secondary">No coding time recorded</span>{{ end }}</dd>
+                <dd class="dashboard-kpi-note">Uses time tracked under AI coding and coding.</dd>
             </div>
-            <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
-                <span class="text-xs text-muted font-semibold">Top Language</span>
-                <span class="font-semibold text-xl truncate" title="{{ .MaxKnownByToString 1 }}">{{ .MaxKnownByToString 1 }}</span>
-            </div>
-            <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
-                <span class="text-xs text-muted font-semibold">Top Editor</span>
-                <span class="font-semibold text-xl truncate" title="{{ .MaxKnownByToString 2 }}">{{ .MaxKnownByToString 2 }}</span>
-            </div>
-            <div class="flex flex-col w-full p-4 pt-2 rounded-md text-foreground bg-card leading-none border-2 border-accent">
-                <span class="text-xs text-muted font-semibold">AI coding ratio</span>
-                <span class="font-semibold text-xl truncate">{{ printf "%.0f" (mulf64 (.Summary.CategoryRatio "ai coding" "ai coding" "coding") 100) }} %</span>
-            </div>
-        </div>
+        </dl>
+
+        {{ template "summary-activity-charts" . }}
+
+        <dl class="dashboard-context">
+            <div><dt>Top language</dt><dd>{{ .MaxKnownByToString 1 }}</dd></div>
+            <div><dt>Top editor</dt><dd>{{ .MaxKnownByToString 2 }}</dd></div>
+            <div><dt>Heartbeats</dt><dd>{{ .NumHeartbeats }}</dd></div>
+        </dl>
 
         {{ else }}
         <div class="mb-8 w-full">
+        <a class="link text-sm" href="{{ .BackToProjectsLink }}">← Back to Projects</a>
         <h1 class="font-semibold text-3xl text-white">
             {{ if eq .GetProjectFilter "-" }}
             Unknown project
@@ -121,7 +118,8 @@
         <p class="project-detail-filter">{{ if eq (len .) 1 }}Branch{{ else }}Branches{{ end }} <strong>{{ join . ", " }}</strong> · <a href="{{ $.ClearBranchLink }}">All branches</a></p>
         {{ end }}
         <div class="flex space-x-4 items-center">
-            <h4 class="font-semibold text-lg text-muted">{{ .TotalTime | duration }}</h4>
+            <p class="font-semibold text-lg text-muted">{{ .TotalTime | duration }}</p>
+            <span class="text-sm text-secondary">{{ .NumHeartbeats }} {{ if eq .NumHeartbeats 1 }}heartbeat{{ else }}heartbeats{{ end }}</span>
             <div v-cloak v-show="currentInterval">
                 <img :src="'api/badge/{{ .SharedLoggedInViewModel.User.ID }}/interval:' + currentInterval + '/project:{{ .GetProjectFilter }}'" alt="Coding Time Badge">
             </div>
@@ -379,44 +377,9 @@
                     <span class="text-md font-semibold text-muted mt-4">No data</span>
                 </div>
             </div>
-
-            <!-- Timeline -->
-            <div class="row-span-1 col-span-1 md:col-span-3 md:row-span-3 p-4 px-6 pb-10 bg-card text-foreground rounded-md shadow flex flex-col w-full no-break" id="timeline-container" style="max-height: 224px;">
-                <div class="flex justify-between">
-                    <div class="flex items-center gap-x-2">
-                        <span class="font-semibold text-lg w-1/2 flex-1 whitespace-nowrap">Timeline</span>
-                    </div>
-                </div>
-                <canvas id="chart-timeline" class="mt-2"></canvas>
-                <div class="hidden placeholder-container flex items-center justify-center h-full flex-col">
-                    {{ if lt .SummaryParams.RangeDays 3 }}
-                    <span class="text-md font-semibold text-muted mt-4">Only available for intervals >= 3 days</span>
-                    {{ else if gt .SummaryParams.RangeDays 31 }}
-                    <span class="text-md font-semibold text-muted mt-4">Only available for intervals <= 30 days</span>
-                    {{ else }}
-                    <span class="text-md font-semibold text-muted mt-4">No data</span>
-                    {{ end }}
-                </div>
-            </div>
-
-            <!-- Hourly Breakdown -->
-            <div class="row-span-1 col-span-1 md:col-span-3 md:row-span-3 p-4 px-6 pb-10 bg-card text-foreground rounded-md shadow flex flex-col w-full no-break cursor-move" id="hourly-container" style="max-height: 224px;">
-                <div class="flex justify-between">
-                    <div class="flex items-center gap-x-2">
-                        <span class="font-semibold text-lg w-1/2 flex-1 whitespace-nowrap">
-                            Hourly Breakdown
-                        </span>
-                        <span class="iconify inline text-2xl text-secondary p-1 cursor-help" data-icon="octicon:info-16"
-                              title="Only the last 24 hours within the selected interval are shown in this chart. Use Ctrl + wheel to zoom, hold and click to drag. If there are too many small segments to be displayed, chart remains blank on purpose."></span>
-                    </div>
-                </div>
-                <canvas id="chart-hourly" class="mt-2"></canvas>
-                <div class="hidden placeholder-container flex items-center justify-center h-full flex-col">
-                    <span class="text-md font-semibold text-muted mt-4">{{ if .HourlyBreakdownTooMany }}Too many segments to display{{ else }}No data{{ end }}</span>
-                </div>
-            </div>
         </div>
 
+        {{ if .IsProjectDetails }}{{ template "summary-activity-charts" . }}{{ end }}
 
         <div class="mt-12 flex flex-col space-y-2 text-foreground w-full no-break">
             <div class="flex justify-start space-x-2 items-center">
@@ -535,3 +498,43 @@
 </body>
 
 </html>
+
+{{ define "summary-activity-charts" }}
+<div class="w-full flex flex-col gap-2 mb-4">
+    <!-- Timeline -->
+    <div class="p-4 px-6 pb-10 bg-card text-foreground rounded-md shadow flex flex-col w-full no-break{{ if and (not .IsProjectDetails) (not .Timeline) }} hidden{{ end }}" id="timeline-container" style="max-height: 224px;">
+        <div class="flex justify-between">
+            <div class="flex items-center gap-x-2">
+                <h2 class="font-semibold text-lg flex-1">Daily activity</h2>
+            </div>
+        </div>
+        <canvas id="chart-timeline" class="mt-2"></canvas>
+        <div class="hidden placeholder-container flex items-center justify-center h-full flex-col">
+            {{ if lt .SummaryParams.RangeDays 3 }}
+            <span class="text-md font-semibold text-muted mt-4">Only available for intervals >= 3 days</span>
+            {{ else if gt .SummaryParams.RangeDays 31 }}
+            <span class="text-md font-semibold text-muted mt-4">Available for ranges up to 31 days</span>
+            {{ else }}
+            <span class="text-md font-semibold text-muted mt-4">No data</span>
+            {{ end }}
+        </div>
+    </div>
+
+    <!-- Hourly Breakdown -->
+    <div class="p-4 px-6 pb-10 bg-card text-foreground rounded-md shadow flex flex-col w-full no-break cursor-move" id="hourly-container" style="max-height: 224px;">
+        <div class="flex justify-between">
+            <div class="flex items-center gap-x-2">
+                <h2 class="font-semibold text-lg flex-1">
+                    {{ if le .SummaryParams.RangeDays 1 }}Activity timeline{{ else }}Activity in the last 24 hours{{ end }}
+                </h2>
+                <span class="iconify inline text-2xl text-secondary p-1 cursor-help" data-icon="octicon:info-16"
+                      title="Only the last 24 hours within the selected interval are shown in this chart. Use Ctrl + wheel to zoom, hold and click to drag. If there are too many small segments to be displayed, chart remains blank on purpose."></span>
+            </div>
+        </div>
+        <canvas id="chart-hourly" class="mt-2"></canvas>
+        <div class="hidden placeholder-container flex items-center justify-center h-full flex-col">
+            <span class="text-md font-semibold text-muted mt-4">{{ if .HourlyBreakdownTooMany }}Too many segments to display{{ else }}No data{{ end }}</span>
+        </div>
+    </div>
+</div>
+{{ end }}
