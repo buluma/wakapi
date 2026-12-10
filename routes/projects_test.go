@@ -238,6 +238,15 @@ func TestProjectsPageSortsBeforePagination(t *testing.T) {
 		require.Contains(t, body, "projects_query=page%3D1%26page_size%3D2%26q%3Dapp%26range%3Dtoday%26sort%3D"+tc.sort+"%26view%3Dlist")
 	}
 	require.Equal(t, "Zulu", stats[0].Project, "the service's cached slice keeps its original order")
+
+	// Search, Clear, range and date links go back to the first page by leaving page out; the page size stays.
+	response := httptest.NewRecorder()
+	httpHandler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects?range=today&q=app&page_size=2&view=list&sort=name", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	require.NotContains(t, body, ">Zulu</a>")
+	require.Contains(t, body, "projects?page=2&amp;page_size=2&amp;q=app&amp;range=today&amp;sort=name&amp;view=list")
+	require.Contains(t, body, `<input type="hidden" name="page_size" value="2">`)
 }
 
 func TestProjectsAllTimeLinksUseDates(t *testing.T) {
