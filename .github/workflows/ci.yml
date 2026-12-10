@@ -31,8 +31,9 @@ jobs:
 
     - name: API Tests
       # bruno pinned to version 2.15.0 because of https://github.com/usebruno/bruno/issues/6837
+      # and installed from testing/bruno/package-lock.json, so a dependency published mid-run can't break or enter CI
       run: |
-        npm install -g @usebruno/cli@2.15.0
+        npm ci --prefix testing/bruno --ignore-scripts --no-audit --no-fund
         ./testing/run_api_tests.sh
 
     - name: Mail Tests
@@ -103,6 +104,6 @@ jobs:
         go-version: ^1.27
       id: go
 
-    - run: npm install -g @usebruno/cli@2.15.0
+    - run: npm ci --prefix testing/bruno --ignore-scripts --no-audit --no-fund
 
     - run: ./testing/run_api_tests.sh ${{ matrix.db }} --migration

@@ -469,8 +469,8 @@ To get a predictable environment, tests are run against a fresh and clean Wakapi
 # 1. sqlite (cli)
 $ sudo apt install sqlite  # Fedora: sudo dnf install sqlite
 
-# 2. bruno cli
-$ npm install -g @usebruno/cli
+# 2. bruno cli (the version CI uses, from testing/bruno/package-lock.json)
+$ npm ci --prefix testing/bruno --ignore-scripts
 ```
 
 #### How to run (Linux only)

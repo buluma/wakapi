@@ -13,6 +13,8 @@ config*.yml
 !testing/config.*.yml
 pkged.go
 package-lock.json
+# The API tests lock their Bruno CLI with npm (see testing/bruno).
+!testing/bruno/package-lock.json
 node_modules
 .DS_Store
 .venv
