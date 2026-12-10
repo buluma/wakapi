@@ -4,7 +4,6 @@
 {{ template "head.tpl.html" . }}
 
 <script src="assets/js/components/time-picker.js?v={{ getCacheBuster }}"></script>
-<script src="assets/js/components/entity-filter.js?v={{ getCacheBuster }}"></script>
 <script type="module" src="assets/js/components/summary.js?v={{ getCacheBuster }}"></script>
 
 <body class="relative bg-background text-foreground p-4 pt-10 flex flex-col min-h-screen max-w-screen-xl mx-auto">
@@ -19,7 +18,6 @@
 
 {{ if and .Summary .SharedLoggedInViewModel.User.HasData }}
 {{ template "time-picker.tpl.html" . }}
-{{ template "entity-filter.tpl.html" . }}
 {{ end }}
 
 {{ if .Summary }}
@@ -35,37 +33,9 @@
         </div>
         {{ end }}
 
-        <div class="flex-grow flex-shrink hidden md:flex justify-start gap-x-4 flex-wrap">
-            <div v-scope="EntityFilter({
-                type: 'project',
-                options: wakapiData.availableProjectNames.toSorted(),
-                selection: null,
-            })" @vue:mounted="mounted"></div>
-
-            <div v-scope="EntityFilter({
-                type: 'language',
-                options: wakapiData.availableLanguageNames.toSorted(),
-                selection: null,
-            })" @vue:mounted="mounted"></div>
-
-            <div v-scope="EntityFilter({
-                type: 'machine',
-                options: wakapiData.availableMachineNames.toSorted(),
-                selection: null,
-            })" @vue:mounted="mounted"></div>
-
-            <div v-scope="EntityFilter({
-                type: 'label',
-                options: wakapiData.availableLabelNames.toSorted(),
-                selection: null,
-            })" @vue:mounted="mounted"></div>
-
-            <div v-scope="EntityFilter({
-                type: 'category',
-                options: wakapiData.availableCategoryNames.toSorted(),
-                selection: null,
-            })" @vue:mounted="mounted"></div>
-        </div>
+        {{ if .SharedLoggedInViewModel.User.HasData }}
+        {{ template "entity-filter.tpl.html" .FilterForm }}
+        {{ end }}
 
         <div class="flex-shrink-1 sm:flex-shrink-0" v-scope="TimePicker({
             fromDate: '{{ .From | simpledate }}',
@@ -131,7 +101,7 @@
         <section id="project-ai-summary" class="w-full p-4 px-6 mb-4 bg-card text-foreground rounded-md shadow no-break" aria-labelledby="project-ai-heading">
             <div class="flex justify-between items-center mb-4">
                 <h2 id="project-ai-heading" class="font-semibold text-lg">AI Summary</h2>
-                <a class="text-sm text-accent font-semibold" href="{{ .AIReportLink }}">Open in AI dashboard →</a>
+                <a class="text-sm text-accent font-semibold" href="{{ .ReportLinks.AI }}">Open in AI dashboard →</a>
             </div>
             {{ with .ProjectRollup }}
             <p class="project-card-time"><span>Project time <span class="project-rollup-hint">incl. agent activity</span></span> <strong>{{ duration .Time }}</strong></p>
@@ -145,7 +115,7 @@
         <section class="w-full p-4 px-6 mb-4 bg-card text-foreground rounded-md shadow no-break" aria-labelledby="ai-coding-heading">
             <div class="flex justify-between items-center mb-4">
                 <h2 id="ai-coding-heading" class="font-semibold text-lg">AI Coding</h2>
-                <a class="text-sm text-accent font-semibold" href="ai">Open AI dashboard →</a>
+                <a class="text-sm text-accent font-semibold" href="{{ or .ReportLinks.AI "ai" }}">Open AI dashboard →</a>
             </div>
             {{ with .AICodingStats }}
             {{ if .HasData }}
@@ -458,11 +428,6 @@
     wakapiData.hourlyBreakdown = {{ .HourlyBreakdown | json }}
     wakapiData.hourlyBreakdownFromTime = {{ .HourlyBreakdownFrom | json }}
     wakapiData.hourlyBreakdownToTime = {{ .SummaryParams.To | json }}
-    wakapiData.availableProjectNames = {{ .AvailableFilters.ProjectNames | json }}
-    wakapiData.availableLanguageNames = {{ .AvailableFilters.LanguageNames | json }}
-    wakapiData.availableMachineNames = {{ .AvailableFilters.MachineNames | json }}
-    wakapiData.availableLabelNames = {{ .AvailableFilters.LabelNames | json }}
-    wakapiData.availableCategoryNames = {{ .AvailableFilters.CategoryNames | json }}
     {{ if .IsProjectDetails }}
     wakapiData.branches = {{ .Branches | json }}
     // only files and sites stored as host names, never raw URLs or window titles

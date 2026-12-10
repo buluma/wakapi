@@ -51,6 +51,7 @@ func (h *SummaryHandler) GetInsights(w http.ResponseWriter, r *http.Request) {
 
 	vm.Start = window.Start.Format(time.DateOnly)
 	vm.Through = window.End.AddDate(0, 0, -1).Format(time.DateOnly)
+	vm.ReportLinks = calendarReportLinks(window, r.URL.Query().Get("range"), "")
 	if !vm.First.IsZero() && vm.First.Before(window.End) && !vm.Last.Before(window.Start) {
 		// Bound storage reads to actual history while leaving the calendar's selected dates intact.
 		from := window.Start

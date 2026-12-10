@@ -1,5 +1,11 @@
 package view
 
+type ReportLinks struct {
+	Dashboard string
+	AI        string
+	Insights  string
+}
+
 type ReportRangeOption struct {
 	Value string `json:"value"`
 	Label string `json:"label"`

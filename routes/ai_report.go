@@ -69,6 +69,7 @@ func (h *SummaryHandler) GetAIReport(w http.ResponseWriter, r *http.Request) {
 		templates[conf.AIReportTemplate].Execute(w, vm)
 		return
 	}
+	vm.ReportLinks = calendarReportLinks(window, r.URL.Query().Get("range"), vm.Project)
 
 	report, reviews, err := h.aiReportSrvc.Get(r.Context(), window.Start, window.End, user, vm.Project)
 	if err != nil {
