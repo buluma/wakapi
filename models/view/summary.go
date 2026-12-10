@@ -30,7 +30,6 @@ type SummaryViewModel struct {
 	// Project details only: the project's rollup, as on the projects page, and its labelled entities.
 	ProjectRollup            *models.ProjectRollup
 	ProjectRollupUnavailable bool
-	AIReportLink             string
 	EntityBubbles            []EntityBubble
 }
 

@@ -19,6 +19,7 @@ type SharedViewModel struct {
 	Messages
 	LeaderboardEnabled bool
 	InvitesEnabled     bool
+	ReportLinks        ReportLinks
 }
 
 type SharedLoggedInViewModel struct {

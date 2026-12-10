@@ -1,9 +1,27 @@
-<template id="entity-filter-template">
-    <div :id="type + '-filter-form'" class="entity-filter-control">
-        <label :for="'select-' + type + '-filter'"><span class="iconify inline mr-1" data-icon="mdi:filter"></span> ${type}</label>
-        <select name="project" :id="'select-' + type + '-filter'" class="select-default" v-model="selection" @input="onSelectionUpdated">
-            <option :value="null">Filter by ${type} ...</option>
-            <option v-for="o in options" :value="o">{{ "{{" }}o{{ "}}" }}</option>
-        </select>
-    </div>
-</template>
+<div class="hidden md:block grow min-w-0">
+    <form method="GET" action="summary" aria-label="Dashboard filters" class="flex flex-wrap items-end gap-3">
+        {{ range $key, $values := .Hidden }}{{ range $values }}
+        <input type="hidden" name="{{ $key }}" value="{{ . }}">
+        {{ end }}{{ end }}
+        {{ range .Fields }}
+        <div class="entity-filter-control">
+            <label for="select-{{ .Key }}-filter">{{ .Label }}</label>
+            <select name="{{ .Key }}" id="select-{{ .Key }}-filter" class="select-default">
+                <option value="">All</option>
+                {{ $selected := .Value }}{{ range .Options }}
+                <option value="{{ .Value }}"{{ if eq $selected .Value }} selected{{ end }}>{{ .Label }}</option>
+                {{ end }}
+            </select>
+        </div>
+        {{ end }}
+        <button type="submit" class="btn-primary">Apply filters</button>
+    </form>
+    {{ if .Active }}
+    <ul aria-label="Active dashboard filters" class="flex flex-wrap items-center gap-2 mt-3">
+        {{ range .Active }}
+        <li><a class="chip hover:bg-focused" aria-label="Remove {{ .Label }}: {{ .Display }}" href="{{ .RemoveLink }}">{{ .Label }}: {{ .Display }} <span aria-hidden="true">×</span></a></li>
+        {{ end }}
+        <li><a class="link text-sm" href="{{ .ClearLink }}">Clear filters</a></li>
+    </ul>
+    {{ end }}
+</div>

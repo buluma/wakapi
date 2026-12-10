@@ -3,7 +3,6 @@ package routes
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/duke-git/lancet/v2/slice"
@@ -66,7 +65,6 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 		loadTemplates()
 	}
 
-	rawQuery := r.URL.RawQuery
 	q := r.URL.Query()
 	if q.Get("interval") == "" && q.Get("from") == "" {
 		// If the PersistentIntervalKey cookie is set, redirect to the correct summary page,
@@ -186,7 +184,7 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 		EditorColors:           su.FilterColors(h.config.App.GetEditorColors(), summary.Editors),
 		LanguageColors:         su.FilterColors(h.config.App.GetLanguageColors(), summary.Languages),
 		OSColors:               su.FilterColors(h.config.App.GetOSColors(), summary.OperatingSystems),
-		RawQuery:               rawQuery,
+		RawQuery:               r.URL.RawQuery,
 		UserFirstData:          firstData,
 		DataRetentionMonths:    h.config.App.DataRetentionMonths,
 		Timeline:               timeline,
@@ -194,12 +192,22 @@ func (h *SummaryHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 		HourlyBreakdownFrom:    hourlyBreakdownFrom,
 		HourlyBreakdownTooMany: hourlyBreakdownTooMany,
 	}
+	now := time.Now().In(user.TZ())
+	interval := q.Get("interval")
+	if interval == "" {
+		interval = q.Get("start")
+	}
+	selection := "custom"
+	if helpers.MustParseInterval(interval) == models.IntervalAny {
+		selection = "all"
+	}
+	vm.ReportLinks = dashboardReportLinks(summaryParams.From, summaryParams.To, now, firstData, selection, q.Get("project"))
+
 	if summaryParams.IsProjectDetails() {
 		vm.EntityBubbles = view.NewEntityBubbles(summary.Entities, entityBubbleLimit)
 	}
 	if hasRollup {
 		vm.ProjectRollup, vm.ProjectRollupUnavailable = rollup, rollupUnavailable
-		vm.AIReportLink = projectAIReportLink(project, summaryParams.From, summaryParams.To, time.Now(), firstData, user.TZ())
 	}
 
 	templates[conf.SummaryTemplate].Execute(w, vm)
@@ -239,23 +247,21 @@ func (h *SummaryHandler) extractAvailableFilters(summary *models.Summary) view.A
 	}
 }
 
-// projectAIReportLink links to the AI report of project for the days of [from, to), within the dates the
-// report accepts: from the first recorded day up to today.
-func projectAIReportLink(project string, from, to, now, first time.Time, tz *time.Location) string {
-	today := now.In(tz)
-	start, end := from.In(tz), to.In(tz).Add(-time.Nanosecond)
-	if !first.IsZero() && start.Before(first) {
-		start = first.In(tz)
+// dashboardReportLinks converts Dashboard timestamps to the calendar-day bounds accepted by AI and Insights.
+func dashboardReportLinks(from, to, now, first time.Time, selection, project string) view.ReportLinks {
+	zone := now.Location()
+	window := reportWindow{
+		Start: insightsMidnight(from.In(zone)),
+		End:   insightsMidnight(to.In(zone).Add(-time.Nanosecond)).AddDate(0, 0, 1),
 	}
-	if end.After(today) {
-		end = today
+	minDate, tomorrow := insightsMinDate(now, first), insightsMidnight(now).AddDate(0, 0, 1)
+	if window.Start.Before(minDate) {
+		window.Start = minDate
 	}
-	q := url.Values{"project": {project}}
-	// DateOnly strings order like the days they name.
-	if startDay, endDay := start.Format(time.DateOnly), end.Format(time.DateOnly); startDay <= endDay {
-		q.Set("range", "custom")
-		q.Set("start", startDay)
-		q.Set("end", endDay)
+	if window.End.After(tomorrow) {
+		window.End = tomorrow
 	}
-	return "ai?" + q.Encode()
+	links := calendarReportLinks(window, selection, project)
+	links.Dashboard = ""
+	return links
 }

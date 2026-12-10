@@ -50,25 +50,59 @@ func TestDashboardOverview(t *testing.T) {
 	require.GreaterOrEqual(t, timeline, 0)
 	require.Greater(t, strings.Index(body, `id="chart-projects"`), timeline)
 
+	vm.RawQuery = "interval=yesterday&language=Go&machine=work"
+	vm.AvailableFilters.LanguageNames = []string{"Go", "Rust"}
+	response = httptest.NewRecorder()
+	require.NoError(t, templates[config.SummaryTemplate].Execute(response, vm))
+	body = response.Body.String()
+	require.Contains(t, body, `aria-label="Remove Language: Go" href="summary?interval=yesterday&amp;machine=work"`)
+	require.Contains(t, body, `href="summary?interval=yesterday">Clear filters`)
+	require.Contains(t, body, `name="interval" value="yesterday"`)
+
 	vm.Categories = models.SummaryItems{{Type: models.SummaryCategory, Key: "coding", Total: 5400}}
 	response = httptest.NewRecorder()
 	require.NoError(t, templates[config.SummaryTemplate].Execute(response, vm))
 	require.Contains(t, response.Body.String(), "<dd>0%</dd>")
 }
 
-func TestProjectAIReportLink(t *testing.T) {
+func TestReportNavigation(t *testing.T) {
+	loc, err := time.LoadLocation("Africa/Nairobi")
+	require.NoError(t, err)
+	start := time.Date(2026, 12, 10, 0, 0, 0, 0, loc)
+	window := reportWindow{Start: start, End: start.AddDate(0, 0, 2)}
+	links := calendarReportLinks(window, "custom", "A & B")
+	require.Equal(t, "summary?from=2026-12-10&project=A+%26+B&to=2026-12-12", links.Dashboard)
+	require.Equal(t, "ai?end=2026-12-11&project=A+%26+B&range=custom&start=2026-12-10", links.AI)
+	require.Equal(t, "insights?end=2026-12-11&range=custom&start=2026-12-10", links.Insights)
+
+	// All time travels to the Dashboard as dates: an interval param would be saved as the Dashboard's default range.
+	links = calendarReportLinks(window, "all", "-")
+	require.Equal(t, "summary?from=2026-12-10&to=2026-12-12", links.Dashboard)
+	require.Equal(t, "ai?range=all", links.AI)
+	require.Equal(t, "insights?range=all", links.Insights)
+
+	// Without a chosen range each page keeps its own default, and the Dashboard its saved interval.
+	links = calendarReportLinks(window, "", "A & B")
+	require.Equal(t, "summary?project=A+%26+B", links.Dashboard)
+	require.Equal(t, "ai?project=A+%26+B", links.AI)
+	require.Equal(t, "insights", links.Insights)
+}
+
+func TestDashboardReportLinks(t *testing.T) {
 	tz, err := time.LoadLocation("Africa/Nairobi")
 	require.NoError(t, err)
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, tz) }
 	now := day(2026, 12, 9).Add(10 * time.Hour)
 
 	assert.Equal(t, "ai?end=2026-12-07&project=App+%26+Co&range=custom&start=2026-12-01",
-		projectAIReportLink("App & Co", day(2026, 12, 1), day(2026, 12, 8), now, time.Time{}, tz), "the summary's exclusive end becomes the last day")
-	assert.Equal(t, "ai?end=2026-12-09&project=app&range=custom&start=2026-11-20",
-		projectAIReportLink("app", day(2020, 1, 1), day(2026, 12, 10), now, day(2026, 11, 20).Add(15*time.Hour), tz), "dates are kept within the first recorded day and today")
+		dashboardReportLinks(day(2026, 12, 1), day(2026, 12, 8), now, time.Time{}, "custom", "App & Co").AI, "the summary's exclusive end becomes the last day")
+	assert.Equal(t, "ai?end=2026-12-09&project=app&range=custom&start=2025-01-01",
+		dashboardReportLinks(day(2020, 1, 1), day(2026, 12, 10), now, day(2026, 11, 20).Add(15*time.Hour), "custom", "app").AI, "dates are kept within the report calendar bounds")
 	assert.Equal(t, "ai?end=2026-12-09&project=app&range=custom&start=2026-12-09",
-		projectAIReportLink("app", day(2026, 12, 9), day(2026, 12, 10), now, now.Add(5*time.Hour), tz), "days are compared, not times of day")
-	assert.Equal(t, "ai?project=app", projectAIReportLink("app", day(2026, 12, 10), day(2026, 12, 11), now, time.Time{}, tz), "a range in the future keeps the report's default dates")
+		dashboardReportLinks(day(2026, 12, 9), day(2026, 12, 10), now, now.Add(5*time.Hour), "custom", "app").AI, "days are compared, not times of day")
+	assert.Equal(t, "ai?project=app", dashboardReportLinks(day(2026, 12, 10), day(2026, 12, 11), now, time.Time{}, "custom", "app").AI, "a range in the future keeps the report's default dates")
+	assert.Equal(t, "ai?project=app&range=all",
+		dashboardReportLinks(day(2026, 11, 20), day(2026, 12, 10), now, day(2026, 11, 20), "all", "app").AI, "All time stays All time")
 }
 
 func TestSummaryProjectDetails(t *testing.T) {

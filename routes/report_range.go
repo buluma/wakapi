@@ -13,6 +13,41 @@ type reportWindow struct {
 	Start, End time.Time // End is exclusive.
 }
 
+// calendarReportLinks carries the chosen range of window to the other reports. With no selection, the links
+// carry no dates, so each page keeps its own default range and the Dashboard its saved interval. The Dashboard
+// always gets dates, never an interval, because the summary page saves any interval param as that default.
+func calendarReportLinks(window reportWindow, selection, project string) view.ReportLinks {
+	dashboard, calendar := make(url.Values), make(url.Values)
+	if selection != "" && window.Start.Before(window.End) {
+		dashboard.Set("from", window.Start.Format(time.DateOnly))
+		dashboard.Set("to", window.End.Format(time.DateOnly))
+		if selection == "all" {
+			calendar.Set("range", "all")
+		} else {
+			calendar.Set("range", "custom")
+			calendar.Set("start", window.Start.Format(time.DateOnly))
+			calendar.Set("end", window.End.Add(-time.Nanosecond).Format(time.DateOnly))
+		}
+	}
+	insights := reportLink("insights", calendar)
+	if project != "" && project != "-" {
+		calendar.Set("project", project)
+		dashboard.Set("project", project)
+	}
+	return view.ReportLinks{
+		Dashboard: reportLink("summary", dashboard),
+		AI:        reportLink("ai", calendar),
+		Insights:  insights,
+	}
+}
+
+func reportLink(path string, q url.Values) string {
+	if len(q) == 0 {
+		return path
+	}
+	return path + "?" + q.Encode()
+}
+
 func insightsMidnight(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())

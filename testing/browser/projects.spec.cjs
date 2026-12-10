@@ -1,7 +1,7 @@
 const { expect, test } = require('@playwright/test')
 const { randomUUID } = require('node:crypto')
 
-test('Projects renders the date and restores the filtered list from project details', async ({ page }) => {
+test('Projects restores the list and report navigation preserves dates and supported filters', async ({ page }) => {
     const username = 'browser-test'
     const password = randomUUID()
     const signup = await page.request.post('/signup', {
@@ -60,4 +60,33 @@ test('Projects renders the date and restores the filtered list from project deta
     await expect(page.getByRole('search').locator('select[name="view"]')).toHaveValue('list')
     await expect(page.locator('#current-time-selection + span')).toHaveText(caption)
     await expect(page.locator('.projects-list h2')).toHaveText(['boreal-project', 'atlas-project'])
+
+    const day = yesterday.toISOString().slice(0, 10)
+    const tomorrowInRange = new Date(yesterday)
+    tomorrowInRange.setUTCDate(yesterday.getUTCDate() + 1)
+    const through = tomorrowInRange.toISOString().slice(0, 10)
+    await page.goto(`/summary?from=${day}&to=${through}`)
+    const filters = page.getByRole('form', { name: 'Dashboard filters' })
+    await filters.getByLabel('Project').selectOption('boreal-project')
+    await filters.getByLabel('Language').selectOption('Go')
+    await filters.getByRole('button', { name: 'Apply filters' }).click()
+    await expect(page.getByRole('link', { name: 'Remove Project: boreal-project' })).toBeVisible()
+    await page.getByRole('link', { name: 'Remove Language: Go' }).click()
+    await expect(page.getByRole('heading', { name: 'Project "boreal-project"' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'AI activity', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/ai\\?end=${day}&project=boreal-project&range=custom&start=${day}$`))
+    await expect(page.locator('#current-time-selection + span')).toHaveText(caption)
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Project "boreal-project"' })).toBeVisible()
+    await page.getByRole('link', { name: 'Insights', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/insights\\?end=${day}&range=custom&start=${day}$`))
+    await expect(page.locator('#current-time-selection + span')).toHaveText(caption)
+
+    // Opening the Dashboard from All time must not save All time as the Dashboard's default range.
+    await page.goto('/insights?range=all')
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await expect(page).toHaveURL(/\/summary\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/)
+    const saved = (await page.context().cookies()).find(c => c.name === 'wakapi_summary_interval')
+    expect(saved?.value).not.toBe('any')
 })
