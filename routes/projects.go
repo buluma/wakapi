@@ -15,6 +15,8 @@ import (
 	"github.com/muety/wakapi/utils"
 )
 
+const projectsRangeSessionKey = "projects_range"
+
 type ProjectsHandler struct {
 	config           *conf.Config
 	userService      services.IUserService
@@ -49,7 +51,11 @@ func (h *ProjectsHandler) GetIndex(w http.ResponseWriter, r *http.Request) {
 	if h.config.IsDev() {
 		loadTemplates()
 	}
-	if err := templates[conf.ProjectsTemplate].Execute(w, h.buildViewModel(r, w)); err != nil {
+	vm := h.buildViewModel(r, w)
+	if vm == nil {
+		return
+	}
+	if err := templates[conf.ProjectsTemplate].Execute(w, vm); err != nil {
 		conf.Log().Request(r).Error("failed to get projects page", "error", err)
 	}
 }
@@ -62,13 +68,29 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 	}
 
 	q := r.URL.Query()
+	session, _ := conf.GetSessionStore().Get(r, conf.CookieKeySession)
+	savedRange, _ := session.Values[projectsRangeSessionKey].(string)
+	if q.Get("range") == "" {
+		selection, _ := url.ParseQuery(savedRange)
+		if selection.Get("range") == "" {
+			selection.Set("range", "today")
+		}
+		h.redirectToRange(w, r, q, selection)
+		return nil
+	}
+
+	dateQuery := url.Values{"range": {q.Get("range")}}
+	if q.Get("range") == "custom" {
+		dateQuery.Set("start", q.Get("start"))
+		dateQuery.Set("end", q.Get("end"))
+	}
+	encodedRange := dateQuery.Encode()
 	now := time.Now().In(user.TZ())
 	vm := &view.ProjectsViewModel{
 		SharedViewModel: view.NewSharedViewModel(h.config, nil),
 		User:            user,
 		PageParams:      utils.ParsePageParamsWithDefault(r, 1, 24),
 		Query:           strings.TrimSpace(q.Get("q")),
-		DateQuery:       make(url.Values),
 	}
 	retained, err := h.heartbeatService.GetRangeByUser(user)
 	if err != nil {
@@ -80,20 +102,21 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 	if retained != nil {
 		first = retained.First.T()
 	}
-	picker, window, err := reportDatePicker(q, "all", now, first, user.StartOfWeekDay())
+	picker, window, err := reportDatePicker(q, "today", now, first, user.StartOfWeekDay())
 	vm.DatePicker = picker
 	if err != nil {
+		// A saved range can become invalid when older data is pruned.
+		if encodedRange == savedRange {
+			h.redirectToRange(w, r, q, url.Values{"range": {"today"}})
+			return nil
+		}
 		w.WriteHeader(http.StatusBadRequest)
 		return vm.WithError(err.Error())
 	}
+	vm.DateQuery = dateQuery
 	var from, to time.Time
 	if picker.ReportRange != "all" {
 		from, to = window.Start, window.End
-		vm.DateQuery.Set("range", picker.ReportRange)
-		if picker.ReportRange == "custom" {
-			vm.DateQuery.Set("start", picker.FromDate)
-			vm.DateQuery.Set("end", picker.ToDate)
-		}
 		vm.SummaryFrom, vm.SummaryTo = picker.FromDate, to.Format(time.DateOnly)
 	}
 	projects, err := h.projectService.GetUserProjectStats(user, from, to, vm.Query, vm.PageParams, false)
@@ -114,5 +137,17 @@ func (h *ProjectsHandler) buildViewModel(r *http.Request, w http.ResponseWriter)
 			vm.RollupUnavailable = true
 		}
 	}
+	session.Values[projectsRangeSessionKey] = encodedRange
 	return routeutils.WithSessionMessages(vm, r, w)
+}
+
+func (h *ProjectsHandler) redirectToRange(w http.ResponseWriter, r *http.Request, q, selection url.Values) {
+	for _, key := range []string{"range", "start", "end"} {
+		q.Del(key)
+		if selection.Has(key) {
+			q.Set(key, selection.Get(key))
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, h.config.Server.BasePath+"/projects?"+q.Encode(), http.StatusFound)
 }
