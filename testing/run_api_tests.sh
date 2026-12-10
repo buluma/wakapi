@@ -3,8 +3,14 @@ set -o nounset -o pipefail -o errexit
 
 DB_TYPE=${1-sqlite}
 
+# Prefer the locked Bruno CLI from testing/bruno (npm ci --prefix testing/bruno --ignore-scripts) over a global one.
+bruno_bin="$(cd "$(dirname "$0")" && pwd)/bruno/node_modules/.bin"
+if [ -x "$bruno_bin/bru" ]; then
+    PATH="$bruno_bin:$PATH"
+fi
+
 if ! command -v bru &> /dev/null; then
-    echo "Bruno CLI could not be found. Run 'npm install -g @usebruno/cli' first."
+    echo "Bruno CLI could not be found. Run 'npm ci --prefix testing/bruno --ignore-scripts' first."
     exit 1
 fi
 
