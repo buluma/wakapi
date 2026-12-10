@@ -7,7 +7,7 @@
             <span class="iconify inline text-xl text-secondary grow" data-icon="fa-regular:calendar-alt"></span>
             <span v-cloak class="text-right">
                 <span id="current-time-selection" class="block text-foreground">${timeSelection}</span>
-                <span v-if="activeDates" class="block text-xs text-secondary">${activeDates}</span>
+                <span v-if="activeDates" v-text="activeDates" class="block text-xs text-secondary"></span>
             </span>
             <span class="iconify inline text-xl text-secondary" data-icon="akar-icons:chevron-down"></span>
         </button>
