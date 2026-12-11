@@ -11,13 +11,16 @@ import (
 
 type insightsDay struct {
 	Date     string
+	Label    string
+	Caption  string
 	Duration time.Duration
 	Level    string
+	Width    int
 }
 
 type insightsYear struct {
 	Year   int
-	Offset int // Grid row of January 1.
+	Offset int // Grid row of the first visible date.
 	Months []insightsMonth
 	Days   []insightsDay
 }
@@ -32,6 +35,13 @@ type insightsRank struct {
 	Duration  time.Duration
 	Width     int
 	HasSample bool
+}
+
+type insightsWeekday struct {
+	Name     string
+	Duration time.Duration
+	Width    int
+	Samples  int
 }
 
 type insightsBreakdown struct {
@@ -52,7 +62,8 @@ type insightsReport struct {
 	AILines, HumanLines                int64
 	HasAIChanges, HasHumanChanges      bool
 	BestDay                            insightsDay
-	Weekdays                           []insightsRank
+	Weekdays                           []insightsWeekday
+	Days                               []insightsDay
 	Years                              []insightsYear
 	Breakdowns                         []insightsBreakdown
 	Models                             []insightsModel
@@ -68,7 +79,7 @@ func insightsWidth(value, maxValue time.Duration) int {
 	if value <= 0 || maxValue <= 0 {
 		return 0
 	}
-	return max(1, int(100*float64(value)/float64(maxValue)))
+	return min(100, max(1, int(100*float64(value)/float64(maxValue))))
 }
 
 func (r *insightsReport) addDurations(durations models.Durations, tz *time.Location, alias func(uint8, string) string) {
@@ -148,11 +159,16 @@ func (r *insightsReport) addLineChanges(changes models.AILineChangesByModel) {
 }
 
 func (r *insightsReport) buildCalendar(start, end time.Time) {
+	const dayScale = 24 * time.Hour
+	const colorStep = dayScale / 4
+	shortRange := !end.After(start.AddDate(0, 0, 31))
 	var weekdayTotals [7]time.Duration
 	var weekdayCounts [7]int
+	var dayCount int
 	for day := start; day.Before(end); day = day.AddDate(0, 0, 1) {
 		date := day.Format(time.DateOnly)
 		duration := r.daily[date]
+		dayCount++
 		r.Total += duration
 		weekdayTotals[day.Weekday()] += duration
 		weekdayCounts[day.Weekday()]++
@@ -162,10 +178,14 @@ func (r *insightsReport) buildCalendar(start, end time.Time) {
 		if duration > r.BestDay.Duration {
 			r.BestDay = insightsDay{Date: date, Duration: duration}
 		}
+		if shortRange {
+			r.Days = append(r.Days, insightsDay{
+				Date: date, Label: day.Format("2 Jan"), Caption: day.Format("Mon, 2 Jan 2006"),
+				Duration: duration, Width: insightsWidth(duration, dayScale),
+			})
+		}
 	}
 
-	var dayCount int
-	var maxWeekday time.Duration
 	for i := range 7 {
 		weekday := time.Weekday((i + 1) % 7)
 		average := time.Duration(0)
@@ -173,34 +193,41 @@ func (r *insightsReport) buildCalendar(start, end time.Time) {
 		if count > 0 {
 			average = weekdayTotals[weekday] / time.Duration(count)
 		}
-		dayCount += count
-		maxWeekday = max(maxWeekday, average)
-		r.Weekdays = append(r.Weekdays, insightsRank{Name: weekday.String(), Duration: average, HasSample: count > 0})
+		r.Weekdays = append(r.Weekdays, insightsWeekday{
+			Name: weekday.String(), Duration: average, Width: insightsWidth(average, dayScale), Samples: count,
+		})
 	}
 	if dayCount > 0 {
 		r.Average = r.Total / time.Duration(dayCount)
 	}
-	for i := range r.Weekdays {
-		r.Weekdays[i].Width = insightsWidth(r.Weekdays[i].Duration, maxWeekday)
-	}
-	for year := end.AddDate(0, 0, -1).Year(); year >= start.Year(); year-- {
+	for year := end.AddDate(0, 0, -1).Year(); !shortRange && year >= start.Year(); year-- {
 		jan := insightsYearStart(year, start.Location())
-		calendar := insightsYear{Year: year, Offset: (int(jan.Weekday())+6)%7 + 1}
-		for date := jan; date.Year() == year; date = date.AddDate(0, 0, 1) {
-			if date.Day() == 1 {
-				calendar.Months = append(calendar.Months, insightsMonth{
-					Name: date.Format("Jan"), Column: (date.YearDay()+calendar.Offset-2)/7 + 1,
-				})
-			}
-			day := insightsDay{Date: date.Format(time.DateOnly), Level: "outside"}
-			if !date.Before(start) && date.Before(end) {
-				day.Duration = r.daily[day.Date]
-				day.Level = "0"
-				if day.Duration > 0 {
-					day.Level = strconv.Itoa((insightsWidth(day.Duration, r.BestDay.Duration) + 24) / 25)
+		first := jan
+		if first.Before(start) {
+			first = start
+		}
+		calendar := insightsYear{Year: year, Offset: (int(first.Weekday())+6)%7 + 1}
+		for date := first; date.Year() == year && date.Before(end); date = date.AddDate(0, 0, 1) {
+			if date.Equal(first) || date.Day() == 1 {
+				month := insightsMonth{
+					Name: date.Format("Jan"), Column: (len(calendar.Days)+calendar.Offset-1)/7 + 1,
+				}
+				last := len(calendar.Months) - 1
+				if last >= 0 && calendar.Months[last].Column == month.Column {
+					calendar.Months[last] = month
+				} else {
+					calendar.Months = append(calendar.Months, month)
 				}
 			}
-			calendar.Days = append(calendar.Days, day)
+			key := date.Format(time.DateOnly)
+			duration := r.daily[key]
+			level := 0
+			if duration > 0 {
+				level = 1 + int((min(duration, dayScale)-1)/colorStep)
+			}
+			calendar.Days = append(calendar.Days, insightsDay{
+				Date: key, Caption: date.Format("Mon, 2 Jan 2006"), Duration: duration, Level: strconv.Itoa(level),
+			})
 		}
 		r.Years = append(r.Years, calendar)
 	}

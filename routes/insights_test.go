@@ -76,9 +76,13 @@ func TestInsightsSparseActivity(t *testing.T) {
 	require.True(t, report.HasAIChanges)
 	require.Zero(t, report.AILines)
 	require.False(t, report.HasHumanChanges)
-	require.Len(t, report.Years, 2)
-	require.Equal(t, "outside", report.Years[0].Days[7].Level)
-	require.Equal(t, "0", report.Years[0].Days[0].Level)
+	require.Empty(t, report.Years)
+	require.Len(t, report.Days, 8)
+	require.Equal(t, "2024-12-30", report.Days[0].Date)
+	require.Equal(t, "2025-01-06", report.Days[7].Date)
+	require.Zero(t, report.Days[7].Duration)
+	require.Equal(t, 2, report.Weekdays[0].Samples)
+	require.Equal(t, 1, report.Weekdays[1].Samples)
 	require.Equal(t, "second", report.Breakdowns[0].Items[0].Name)
 	require.True(t, report.Models[0].HasLines)
 }
@@ -94,5 +98,45 @@ func TestInsightsEmptyHistory(t *testing.T) {
 	require.False(t, report.HasCodingTime())
 	require.False(t, report.HasAIChanges)
 	require.Empty(t, report.Models)
-	require.Equal(t, "0", report.Years[0].Days[0].Level)
+	require.Empty(t, report.Years)
+	require.Len(t, report.Days, 1)
+	require.Zero(t, report.Days[0].Duration)
+}
+
+func TestInsightsPresentationByRange(t *testing.T) {
+	start := time.Date(2024, 12, 30, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		days  int
+		years int
+	}{
+		{1, 0},
+		{7, 0},
+		{31, 0},
+		{32, 2},
+		{90, 2},
+	} {
+		end := start.AddDate(0, 0, tc.days)
+		report := insightsReport{daily: map[string]time.Duration{
+			"2024-12-30": 12 * time.Hour,
+			"2024-12-31": 24 * time.Hour,
+		}}
+		report.buildCalendar(start, end)
+		require.Len(t, report.Years, tc.years)
+		if tc.years == 0 {
+			require.Len(t, report.Days, tc.days)
+			require.Equal(t, 50, report.Days[0].Width)
+		} else {
+			require.Empty(t, report.Days)
+			require.Equal(t, "2025-01-01", report.Years[0].Days[0].Date)
+			require.Equal(t, end.AddDate(0, 0, -1).Format(time.DateOnly), report.Years[0].Days[len(report.Years[0].Days)-1].Date)
+			require.Len(t, report.Years[1].Days, 2)
+			require.Equal(t, "Dec", report.Years[1].Months[0].Name)
+			require.Equal(t, "2", report.Years[1].Days[0].Level)
+			require.Equal(t, "4", report.Years[1].Days[1].Level)
+		}
+		if tc.days == 1 {
+			require.Zero(t, report.Weekdays[1].Samples)
+			require.Equal(t, 50, report.Weekdays[0].Width)
+		}
+	}
 }
