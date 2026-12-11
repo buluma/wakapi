@@ -140,3 +140,15 @@ func TestInsightsPresentationByRange(t *testing.T) {
 		}
 	}
 }
+
+func TestInsightsHeatmapLabelsBothMonthsInFirstWeek(t *testing.T) {
+	start := time.Date(2026, time.August, 31, 0, 0, 0, 0, time.UTC)
+	var report insightsReport
+	report.buildCalendar(start, start.AddDate(0, 0, 32))
+
+	require.Len(t, report.Years, 1)
+	require.Equal(t, []insightsMonth{
+		{Name: "Aug–Sep", Column: 1},
+		{Name: "Oct", Column: 5},
+	}, report.Years[0].Months)
+}

@@ -214,7 +214,7 @@ func (r *insightsReport) buildCalendar(start, end time.Time) {
 				}
 				last := len(calendar.Months) - 1
 				if last >= 0 && calendar.Months[last].Column == month.Column {
-					calendar.Months[last] = month
+					calendar.Months[last].Name += "–" + month.Name
 				} else {
 					calendar.Months = append(calendar.Months, month)
 				}
