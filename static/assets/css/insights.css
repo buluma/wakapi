@@ -67,9 +67,22 @@
 }
 
 @media (min-width: 960px) {
-    .insights-activity {
+    .insights-activity:not(.insights-activity-single) {
         grid-template-columns: minmax(0, 2.35fr) minmax(0, 1fr);
     }
+}
+
+.insights-single-day {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .35rem 1rem;
+    color: rgb(var(--secondary));
+}
+
+.insights-single-day strong {
+    font-size: 1.2rem;
+    color: rgb(var(--primary));
 }
 
 .insights-year + .insights-year {
@@ -86,6 +99,74 @@
 .insights-scroll {
     overflow-x: auto;
     padding: .25rem 0;
+}
+
+.insights-bar-chart {
+    --plot-height: 9rem;
+    --day-width: 1.4rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .55rem;
+    min-width: calc(2.75rem + var(--day-count) * var(--day-width));
+    padding: .5rem 2px .25rem;
+}
+
+.insights-bar-chart-week {
+    --day-width: 3rem;
+}
+
+.insights-bar-axis {
+    display: flex;
+    height: var(--plot-height);
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: right;
+    color: rgb(var(--secondary));
+    font-size: .7rem;
+    line-height: 0;
+}
+
+.insights-bars {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(var(--day-width), 1fr);
+    background: repeating-linear-gradient(to top,
+        rgb(var(--foreground) / .12) 0 1px, transparent 1px 25%)
+        top / 100% var(--plot-height) no-repeat;
+    border-top: 1px solid rgb(var(--foreground) / .12);
+}
+
+.insights-bar-day {
+    display: grid;
+    grid-template-rows: var(--plot-height) 1.4rem;
+    justify-items: center;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.insights-bar {
+    align-self: end;
+    width: min(72%, 2.5rem);
+    height: var(--activity-height);
+    min-height: 2px;
+    border-radius: 3px 3px 0 0;
+    background: var(--insights-accent);
+}
+
+.insights-bar[data-empty] {
+    background: rgb(var(--foreground) / .28);
+}
+
+.insights-bar-date {
+    align-self: end;
+    font-size: .7rem;
+    white-space: nowrap;
+    color: rgb(var(--secondary));
+}
+
+/* Label every fifth day and the last one, dropping a fifth-day label that would crowd it. */
+.insights-bar-chart:not(.insights-bar-chart-week) .insights-bar-day:is(:not(:nth-child(5n + 1)), :nth-last-child(-n + 3)):not(:last-child) .insights-bar-date {
+    visibility: hidden;
 }
 
 .insights-months,
@@ -116,11 +197,6 @@
     background: rgb(var(--foreground) / .14);
 }
 
-.insights-day[data-level="outside"] {
-    background: transparent;
-    border: 1px dashed rgb(var(--foreground) / .2);
-}
-
 .insights-day[data-level="1"] { background: #2b634f; }
 .insights-day[data-level="2"] { background: #398b6c; }
 .insights-day[data-level="3"] { background: #52ab88; }
@@ -131,7 +207,11 @@ button.insights-day {
 }
 
 button.insights-day:focus-visible,
-button.insights-day:hover {
+button.insights-day:hover,
+button.insights-day[aria-current="true"],
+.insights-bar-day:focus-visible .insights-bar,
+.insights-bar-day:hover .insights-bar,
+.insights-bar-day[aria-current="true"] .insights-bar {
     outline: 1px solid rgb(var(--foreground));
     outline-offset: 1px;
 }
@@ -140,8 +220,30 @@ button.insights-day:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .35rem;
+    gap: .35rem .8rem;
     margin-top: .55rem;
+}
+
+.insights-legend li {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+}
+
+.insights-weekday-caption {
+    margin: -.45rem 0 .65rem;
+}
+
+.insights-weekday-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: .7rem;
+    margin-bottom: .4rem;
+}
+
+.insights-sample {
+    white-space: nowrap;
+    font-size: .75rem;
 }
 
 .insights-ranks {

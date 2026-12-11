@@ -31,44 +31,88 @@
         </div>
     </dl>
 
-    <div class="insights-grid insights-activity">
+    <div class="insights-grid insights-activity{{ if eq (len .Days) 1 }} insights-activity-single{{ end }}">
         <section class="insights-card" aria-labelledby="insights-calendar">
             <h2 id="insights-calendar">Daily activity</h2>
+            {{ if eq (len .Days) 1 }}
+            {{ with index .Days 0 }}
+            <p class="insights-single-day">
+                <time datetime="{{ .Date }}">{{ .Caption }}</time>
+                <strong>{{ if .Duration }}{{ duration .Duration }}{{ else }}No activity{{ end }}</strong>
+            </p>
+            {{ end }}
+            {{ else }}
             {{ if not .ActiveDays }}<p class="text-sm text-secondary">No timed activity in this range.</p>{{ end }}
+            {{ if .Days }}
+            <div class="insights-day-picker">
+                <output class="insights-selected-day text-sm text-secondary">Select a day to see its activity.</output>
+                <div class="insights-scroll">
+                    <div class="insights-bar-chart{{ if le (len .Days) 7 }} insights-bar-chart-week{{ end }}" style="--day-count: {{ len .Days }}">
+                        <div class="insights-bar-axis" aria-hidden="true">
+                            <span>8h+</span><span>6h</span><span>4h</span><span>2h</span><span>0h</span>
+                        </div>
+                        <div class="insights-bars" role="group" aria-label="Daily activity" data-day-picker>
+                            {{ range .Days }}
+                            <button type="button" class="insights-bar-day" tabindex="-1"
+                                title="{{ template "insights-day-label" . }}" aria-label="{{ template "insights-day-label" . }}">
+                                <span class="insights-bar" style="--activity-height: {{ .Width }}%" {{ if not .Duration }}data-empty{{ end }}></span>
+                                <span class="insights-bar-date" aria-hidden="true">{{ .Label }}</span>
+                            </button>
+                            {{ end }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {{ else }}
             {{ range $index, $year := .Years }}
-            <details class="insights-year" {{ if lt $index 2 }}open{{ end }}>
+            <details class="insights-year insights-day-picker" {{ if lt $index 2 }}open{{ end }}>
                 <summary>{{ .Year }}</summary>
                 <output class="insights-selected-day text-sm text-secondary">Select a day to see its activity.</output>
                 <div class="insights-scroll">
                     <div class="insights-months" aria-hidden="true">
                         {{ range .Months }}<span style="grid-column: {{ .Column }}">{{ .Name }}</span>{{ end }}
                     </div>
-                    <div class="insights-calendar" aria-label="{{ .Year }} daily activity">
+                    <div class="insights-calendar" aria-label="{{ .Year }} daily activity" data-day-picker>
                         {{ range $index, $day := .Days }}
-                        {{ if eq .Level "outside" }}
-                        <span class="insights-day" data-level="outside" aria-hidden="true" title="{{ .Date }} · Outside range" {{ if not $index }}style="grid-row: {{ $year.Offset }}"{{ end }}></span>
-                        {{ else }}
                         <button type="button" class="insights-day" data-level="{{ .Level }}" tabindex="-1"
-                            title="{{ .Date }} · {{ if .Duration }}{{ duration .Duration }}{{ else }}No activity{{ end }}"
-                            aria-label="{{ .Date }} · {{ if .Duration }}{{ duration .Duration }}{{ else }}No activity{{ end }}"
+                            title="{{ template "insights-day-label" . }}" aria-label="{{ template "insights-day-label" . }}"
                             {{ if not $index }}style="grid-row: {{ $year.Offset }}"{{ end }}></button>
-                        {{ end }}
                         {{ end }}
                     </div>
                 </div>
             </details>
             {{ end }}
-            <div class="insights-legend text-sm text-secondary">
-                <span class="insights-day" data-level="outside"></span> Outside range
-                <span class="insights-day" data-level="0"></span> No activity
-                <span class="insights-day" data-level="1"></span><span class="insights-day" data-level="2"></span><span class="insights-day" data-level="3"></span><span class="insights-day" data-level="4"></span> Less to more
-            </div>
+            <ul class="insights-legend text-sm text-secondary" aria-label="Hours of activity per day">
+                <li><span class="insights-day" data-level="0"></span> No activity</li>
+                <li><span class="insights-day" data-level="1"></span> Up to 2h</li>
+                <li><span class="insights-day" data-level="2"></span> Over 2–4h</li>
+                <li><span class="insights-day" data-level="3"></span> Over 4–6h</li>
+                <li><span class="insights-day" data-level="4"></span> Over 6h</li>
+            </ul>
+            {{ end }}
+            {{ end }}
         </section>
 
+        {{ if ne (len .Days) 1 }}
         <section class="insights-card" aria-labelledby="insights-weekday">
             <h2 id="insights-weekday">Weekday averages</h2>
-            {{ template "insights-ranks" .Weekdays }}
+            <p class="insights-weekday-caption text-sm text-secondary">Includes days with no activity.</p>
+            <div class="insights-weekday-scale text-secondary" aria-hidden="true"><span>0h</span><span>4h</span><span>8h+</span></div>
+            <dl class="insights-ranks">
+                {{ range .Weekdays }}
+                <div>
+                    <dt>{{ .Name }}</dt>
+                    {{ if .Samples }}
+                    <dd>{{ duration .Duration }} <span class="insights-sample">· {{ .Samples }} {{ if eq .Samples 1 }}day{{ else }}days{{ end }}</span></dd>
+                    <dd class="insights-rank-track" aria-hidden="true"><span style="width: {{ .Width }}%"></span></dd>
+                    {{ else }}
+                    <dd>Not in range</dd>
+                    {{ end }}
+                </div>
+                {{ end }}
+            </dl>
         </section>
+        {{ end }}
     </div>
 
     {{ if .Breakdowns }}
@@ -127,3 +171,7 @@
 </dl>
 {{ else }}<p class="text-sm text-secondary">No timed activity in this range.</p>{{ end }}
 {{ end }}
+
+{{ define "insights-day-label" -}}
+{{ .Caption }} · {{ if .Duration }}{{ duration .Duration }}{{ else }}No activity{{ end }}
+{{- end }}
