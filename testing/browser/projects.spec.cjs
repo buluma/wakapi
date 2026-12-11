@@ -19,7 +19,8 @@ test('Projects restores the list and report navigation preserves dates and suppo
     // Every page this test visits must load without uncaught script errors.
     const pageErrors = []
     page.on('pageerror', error => pageErrors.push(`${page.url()}: ${error.message}\n${error.stack}`))
-    const username = 'browser-test'
+    // A retry reuses the same server and database, so a fixed name would fail its signup and hide the real failure.
+    const username = `browser-test-${randomUUID()}`
     const password = randomUUID()
     const signup = await page.request.post('/signup', {
         form: { username, password, password_repeat: password, location: 'UTC' },

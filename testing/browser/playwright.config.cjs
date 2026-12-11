@@ -7,7 +7,8 @@ const baseURL = `http://127.0.0.1:${port}`
 module.exports = defineConfig({
     testDir: __dirname,
     outputDir: 'test-results',
-    use: { baseURL, browserName: 'chromium', locale: 'en-US', timezoneId: 'UTC' },
+    forbidOnly: !!process.env.CI,
+    use: { baseURL, browserName: 'chromium', locale: 'en-US', timezoneId: 'UTC', trace: 'retain-on-failure' },
     webServer: {
         command: 'bash testing/browser/start-wakapi.sh',
         cwd: path.resolve(__dirname, '../..'),
