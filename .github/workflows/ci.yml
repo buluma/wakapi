@@ -81,7 +81,17 @@ jobs:
 
     - run: npx playwright install --with-deps --only-shell chromium
 
+    # Same flags as testing/browser/start-wakapi.sh, so its build hits the cache instead of counting against the webServer timeout.
+    - run: CGO_ENABLED=0 go build -o /dev/null .
+
     - run: npm run test:browser
+
+    - uses: actions/upload-artifact@v7
+      if: failure()
+      with:
+        name: browser-test-results
+        path: testing/browser/test-results
+        if-no-files-found: ignore
 
   migration:
     name: Migration tests
