@@ -11,10 +11,11 @@ for (const chart of document.querySelectorAll("[data-day-picker]")) {
 
     function select(day) {
         days[cursor].tabIndex = -1;
-        days[cursor].setAttribute("aria-pressed", "false");
+        // Single selection: one current day, not a set of toggle buttons.
+        days[cursor].removeAttribute("aria-current");
         cursor = days.indexOf(day);
         day.tabIndex = 0;
-        day.setAttribute("aria-pressed", "true");
+        day.setAttribute("aria-current", "true");
         output.value = day.title;
     }
 

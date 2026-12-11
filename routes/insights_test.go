@@ -117,7 +117,7 @@ func TestInsightsPresentationByRange(t *testing.T) {
 	} {
 		end := start.AddDate(0, 0, tc.days)
 		report := insightsReport{daily: map[string]time.Duration{
-			"2024-12-30": 12 * time.Hour,
+			"2024-12-30": 4 * time.Hour,
 			"2024-12-31": 24 * time.Hour,
 		}}
 		report.buildCalendar(start, end)
@@ -151,4 +151,42 @@ func TestInsightsHeatmapLabelsBothMonthsInFirstWeek(t *testing.T) {
 		{Name: "Aug–Sep", Column: 1},
 		{Name: "Oct", Column: 5},
 	}, report.Years[0].Months)
+}
+
+func TestInsightsHeatmapMergesMonthLabelsInNeighbouringColumns(t *testing.T) {
+	for _, tc := range []struct {
+		start  time.Time
+		months []insightsMonth
+	}{
+		// Thursday 27 Aug: Sep starts one column later, too close for two labels.
+		{time.Date(2026, time.August, 27, 0, 0, 0, 0, time.UTC), []insightsMonth{
+			{Name: "Aug–Sep", Column: 1}, {Name: "Oct", Column: 6},
+		}},
+		// Thursday 20 Aug: Sep starts two columns later, wide enough for both labels.
+		{time.Date(2026, time.August, 20, 0, 0, 0, 0, time.UTC), []insightsMonth{
+			{Name: "Aug", Column: 1}, {Name: "Sep", Column: 3}, {Name: "Oct", Column: 7},
+		}},
+	} {
+		var report insightsReport
+		report.buildCalendar(tc.start, time.Date(2026, time.October, 2, 0, 0, 0, 0, time.UTC))
+		require.Len(t, report.Years, 1)
+		require.Equal(t, tc.months, report.Years[0].Months, tc.start.Format(time.DateOnly))
+	}
+}
+
+func TestInsightsHeatmapLevelsUseCodingDayBands(t *testing.T) {
+	start := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	report := insightsReport{daily: map[string]time.Duration{
+		"2026-01-01": 2 * time.Hour,
+		"2026-01-02": 3 * time.Hour,
+		"2026-01-03": 5 * time.Hour,
+		"2026-01-04": 7 * time.Hour,
+	}}
+	report.buildCalendar(start, start.AddDate(0, 0, 40))
+
+	var levels []string
+	for _, day := range report.Years[0].Days[:5] {
+		levels = append(levels, day.Level)
+	}
+	require.Equal(t, []string{"1", "2", "3", "4", "0"}, levels)
 }

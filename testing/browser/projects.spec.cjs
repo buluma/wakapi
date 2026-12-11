@@ -117,6 +117,10 @@ test('Projects restores the list and report navigation preserves dates and suppo
     await bars.nth(5).press('ArrowRight')
     await expect(bars.nth(6)).toBeFocused()
     await expect(selectedDay).toHaveText(/No activity$/)
+    await expect(daily.getByRole('group', { name: 'Daily activity' })).toBeVisible()
+    await expect(bars.nth(6)).toHaveAttribute('aria-current', 'true')
+    await expect(bars.nth(5)).not.toHaveAttribute('aria-current')
+    await expect(daily.locator('[aria-pressed]')).toHaveCount(0)
     await expect(weekdays.getByText('· 1 day', { exact: true })).toHaveCount(7)
 
     await page.goto(`/insights?range=custom&start=${day}&end=${through}`)
@@ -126,6 +130,7 @@ test('Projects restores the list and report navigation preserves dates and suppo
 
     await page.goto('/insights?range=30')
     await expect(daily.getByRole('button')).toHaveCount(30)
+    await expect(daily.getByRole('button').last().locator('.insights-bar-date')).toBeVisible()
     await page.goto('/insights?range=90')
     await expect(daily.getByRole('button')).toHaveCount(90)
     const calendarDay = daily.getByRole('button').first()

@@ -159,8 +159,12 @@ func (r *insightsReport) addLineChanges(changes models.AILineChangesByModel) {
 }
 
 func (r *insightsReport) buildCalendar(start, end time.Time) {
-	const dayScale = 24 * time.Hour
+	// Charts share fixed hour bands so a typical coding day stays readable and
+	// the same hours look the same in every range.
+	const dayScale = 8 * time.Hour
 	const colorStep = dayScale / 4
+	// A month label is about two heatmap columns wide.
+	const monthLabelColumns = 2
 	shortRange := !end.After(start.AddDate(0, 0, 31))
 	var weekdayTotals [7]time.Duration
 	var weekdayCounts [7]int
@@ -213,7 +217,7 @@ func (r *insightsReport) buildCalendar(start, end time.Time) {
 					Name: date.Format("Jan"), Column: (len(calendar.Days)+calendar.Offset-1)/7 + 1,
 				}
 				last := len(calendar.Months) - 1
-				if last >= 0 && calendar.Months[last].Column == month.Column {
+				if last >= 0 && month.Column-calendar.Months[last].Column < monthLabelColumns {
 					calendar.Months[last].Name += "–" + month.Name
 				} else {
 					calendar.Months = append(calendar.Months, month)

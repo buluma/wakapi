@@ -164,7 +164,8 @@
     color: rgb(var(--secondary));
 }
 
-.insights-bar-chart:not(.insights-bar-chart-week) .insights-bar-day:not(:nth-child(5n + 1)) .insights-bar-date {
+/* Label every fifth day and the last one, dropping a fifth-day label that would crowd it. */
+.insights-bar-chart:not(.insights-bar-chart-week) .insights-bar-day:is(:not(:nth-child(5n + 1)), :nth-last-child(-n + 3)):not(:last-child) .insights-bar-date {
     visibility: hidden;
 }
 
@@ -207,10 +208,10 @@ button.insights-day {
 
 button.insights-day:focus-visible,
 button.insights-day:hover,
-button.insights-day[aria-pressed="true"],
+button.insights-day[aria-current="true"],
 .insights-bar-day:focus-visible .insights-bar,
 .insights-bar-day:hover .insights-bar,
-.insights-bar-day[aria-pressed="true"] .insights-bar {
+.insights-bar-day[aria-current="true"] .insights-bar {
     outline: 1px solid rgb(var(--foreground));
     outline-offset: 1px;
 }

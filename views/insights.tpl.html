@@ -49,11 +49,11 @@
                 <div class="insights-scroll">
                     <div class="insights-bar-chart{{ if le (len .Days) 7 }} insights-bar-chart-week{{ end }}" style="--day-count: {{ len .Days }}">
                         <div class="insights-bar-axis" aria-hidden="true">
-                            <span>24h+</span><span>18h</span><span>12h</span><span>6h</span><span>0h</span>
+                            <span>8h+</span><span>6h</span><span>4h</span><span>2h</span><span>0h</span>
                         </div>
-                        <div class="insights-bars" data-day-picker>
+                        <div class="insights-bars" role="group" aria-label="Daily activity" data-day-picker>
                             {{ range .Days }}
-                            <button type="button" class="insights-bar-day" tabindex="-1" aria-pressed="false"
+                            <button type="button" class="insights-bar-day" tabindex="-1"
                                 title="{{ template "insights-day-label" . }}" aria-label="{{ template "insights-day-label" . }}">
                                 <span class="insights-bar" style="--activity-height: {{ .Width }}%" {{ if not .Duration }}data-empty{{ end }}></span>
                                 <span class="insights-bar-date" aria-hidden="true">{{ .Label }}</span>
@@ -74,7 +74,7 @@
                     </div>
                     <div class="insights-calendar" aria-label="{{ .Year }} daily activity" data-day-picker>
                         {{ range $index, $day := .Days }}
-                        <button type="button" class="insights-day" data-level="{{ .Level }}" tabindex="-1" aria-pressed="false"
+                        <button type="button" class="insights-day" data-level="{{ .Level }}" tabindex="-1"
                             title="{{ template "insights-day-label" . }}" aria-label="{{ template "insights-day-label" . }}"
                             {{ if not $index }}style="grid-row: {{ $year.Offset }}"{{ end }}></button>
                         {{ end }}
@@ -84,10 +84,10 @@
             {{ end }}
             <ul class="insights-legend text-sm text-secondary" aria-label="Hours of activity per day">
                 <li><span class="insights-day" data-level="0"></span> No activity</li>
-                <li><span class="insights-day" data-level="1"></span> Up to 6h</li>
-                <li><span class="insights-day" data-level="2"></span> Over 6–12h</li>
-                <li><span class="insights-day" data-level="3"></span> Over 12–18h</li>
-                <li><span class="insights-day" data-level="4"></span> Over 18h</li>
+                <li><span class="insights-day" data-level="1"></span> Up to 2h</li>
+                <li><span class="insights-day" data-level="2"></span> Over 2–4h</li>
+                <li><span class="insights-day" data-level="3"></span> Over 4–6h</li>
+                <li><span class="insights-day" data-level="4"></span> Over 6h</li>
             </ul>
             {{ end }}
             {{ end }}
@@ -97,7 +97,7 @@
         <section class="insights-card" aria-labelledby="insights-weekday">
             <h2 id="insights-weekday">Weekday averages</h2>
             <p class="insights-weekday-caption text-sm text-secondary">Includes days with no activity.</p>
-            <div class="insights-weekday-scale text-secondary" aria-hidden="true"><span>0h</span><span>12h</span><span>24h+</span></div>
+            <div class="insights-weekday-scale text-secondary" aria-hidden="true"><span>0h</span><span>4h</span><span>8h+</span></div>
             <dl class="insights-ranks">
                 {{ range .Weekdays }}
                 <div>
