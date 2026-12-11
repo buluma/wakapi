@@ -1,0 +1,66 @@
+version: 2
+
+# Every ecosystem gets one weekly PR for minor and patch bumps. Majors stay separate so each one is reviewed alone.
+# The cooldown holds back brand-new releases: a transitive npm package published seconds before a CI run once broke it.
+# Security updates ignore the cooldown.
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+    # This fork merges upstream (muety/wakapi), which edits go.mod and go.sum. Major bumps would conflict with it
+    # on every sync, so they are left to deliberate upgrades.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # scripts/ is its own module (replace => ..), so Dependabot does not see it from the root.
+  - package-ecosystem: gomod
+    directory: /scripts
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # Tailwind, Playwright and the icon bundler, locked by yarn.lock.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The Bruno CLI used by the API tests, locked by package-lock.json.
+  - package-ecosystem: npm
+    directory: /testing/bruno
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      bruno-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
