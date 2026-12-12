@@ -207,6 +207,13 @@ func TestDefaultAIRates(t *testing.T) {
 	require.True(t, ok)
 	assert.Positive(t, rate.Prompt)
 	assert.Positive(t, rate.Multiplier)
+
+	// gpt-6.3-astra was first priced by Oh My CPA on 2026-12-12 14:14 UTC; earlier usage stays unpriced.
+	rate, ok = rates.At("gpt-6.3-astra", time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC))
+	require.True(t, ok)
+	assert.Equal(t, [4]float64{8, 40, 0.4, 10}, [4]float64{rate.Prompt, rate.Completion, rate.CacheRead, rate.CacheWrite})
+	_, ok = rates.At("gpt-6.3-astra", time.Date(2026, 12, 12, 14, 0, 0, 0, time.UTC))
+	assert.False(t, ok)
 }
 
 func TestDefaultAIRates_Manual(t *testing.T) {
