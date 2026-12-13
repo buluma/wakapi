@@ -65,10 +65,17 @@ test('Projects restores the list and report navigation preserves dates and suppo
     await expect(page.locator('#current-time-selection')).toHaveText('Yesterday')
     await expect(page.locator('#current-time-selection + span')).toHaveText(caption)
 
+    const projectsSelectStyles = await page.getByRole('search').locator('select').evaluateAll(selects =>
+        selects.map(select => {
+            const style = getComputedStyle(select)
+            return [style.appearance, style.height, style.width, style.padding, style.backgroundColor]
+        })
+    )
+
     await page.getByLabel('Search projects').fill('project')
     await page.getByLabel('Sort by').selectOption('time')
     await page.getByRole('search').locator('select[name="view"]').selectOption('list')
-    await page.getByRole('search').getByRole('button', { name: 'Apply', exact: true }).click()
+    await page.getByRole('search').getByRole('button', { name: 'Apply filters', exact: true }).click()
     await expect(page.locator('.projects-list h2')).toHaveText(['boreal-project', 'atlas-project'])
     await page.getByRole('link', { name: 'boreal-project', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Project "boreal-project"' })).toBeVisible()
@@ -88,6 +95,11 @@ test('Projects restores the list and report navigation preserves dates and suppo
     const through = tomorrowInRange.toISOString().slice(0, 10)
     await page.goto(`/summary?from=${day}&to=${through}`)
     const filters = page.getByRole('form', { name: 'Dashboard filters' })
+    const dashboardSelectStyle = await filters.getByLabel('Project').evaluate(select => {
+        const style = getComputedStyle(select)
+        return [style.appearance, style.height, style.width, style.padding, style.backgroundColor]
+    })
+    expect(projectsSelectStyles).toEqual([dashboardSelectStyle, dashboardSelectStyle])
     await filters.getByLabel('Project').selectOption('boreal-project')
     await filters.getByLabel('Language').selectOption('Go')
     await filters.getByRole('button', { name: 'Apply filters' }).click()
