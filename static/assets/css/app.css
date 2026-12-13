@@ -219,11 +219,20 @@ main {
 }
 
 .entity-filter-control label {
-    @apply font-semibold capitalize align-text-bottom;
+    @apply font-semibold align-text-bottom;
 }
 
+.entity-filter-control :is(input, select) {
+    @apply py-1.5 px-2.5;
+}
+
+/* select-default hides the native arrow, so draw one. A data URI cannot read --secondary, so its stroke repeats that color. */
 .entity-filter-control select {
-    @apply truncate py-1.5 px-2.5;
+    @apply truncate pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239ca3af' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right .5rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
 }
 
 /*

@@ -5,6 +5,30 @@ const dayMs = 24 * 60 * 60 * 1000
 // Comfortably longer than one run, which takes seconds.
 const midnightMargin = 2 * 60 * 1000
 
+// The Dashboard filter form only renders from the md breakpoint up, so its styles can only be compared on a desktop viewport.
+test.use({ viewport: { width: 1280, height: 720 } })
+
+// Runs in the page, so it cannot use anything from this file.
+function filterStyle(element) {
+    const style = getComputedStyle(element)
+    return {
+        appearance: style.appearance,
+        height: style.height,
+        width: style.width,
+        paddingTop: style.paddingTop,
+        paddingRight: style.paddingRight,
+        paddingBottom: style.paddingBottom,
+        paddingLeft: style.paddingLeft,
+        backgroundColor: style.backgroundColor,
+        backgroundImage: style.backgroundImage,
+    }
+}
+
+// The search box grows and has no dropdown arrow, so it shares every filter style except these with the selects.
+function sharedFilterStyle({ width, paddingRight, backgroundImage, ...shared }) {
+    return shared
+}
+
 // The test computes its dates up front, but the server resolves Today and Yesterday on every page load. A run
 // that crosses midnight UTC would compare different days, so one that starts just before midnight waits for it.
 async function waitOutMidnight() {
@@ -65,12 +89,16 @@ test('Projects restores the list and report navigation preserves dates and suppo
     await expect(page.locator('#current-time-selection')).toHaveText('Yesterday')
     await expect(page.locator('#current-time-selection + span')).toHaveText(caption)
 
-    const projectsSelectStyles = await page.getByRole('search').locator('select').evaluateAll(selects =>
-        selects.map(select => {
-            const style = getComputedStyle(select)
-            return [style.appearance, style.height, style.width, style.padding, style.backgroundColor]
-        })
-    )
+    const projectsSearch = page.getByRole('search')
+    const projectsSearchStyle = await projectsSearch.getByLabel('Search projects').evaluate(filterStyle)
+    const projectsSelectStyles = [
+        await projectsSearch.getByLabel('Sort by').evaluate(filterStyle),
+        await projectsSearch.locator('select[name="view"]').evaluate(filterStyle),
+    ]
+    expect(await projectsSearch.locator('label').evaluateAll(labels => labels.map(label => label.innerText)))
+        .toEqual(['Search projects', 'Sort by', 'View'])
+    expect(projectsSelectStyles[0].backgroundImage).toMatch(/^url\(/)
+    expect(parseFloat(projectsSearchStyle.width)).toBeGreaterThan(parseFloat(projectsSelectStyles[0].width))
 
     await page.getByLabel('Search projects').fill('project')
     await page.getByLabel('Sort by').selectOption('time')
@@ -95,11 +123,9 @@ test('Projects restores the list and report navigation preserves dates and suppo
     const through = tomorrowInRange.toISOString().slice(0, 10)
     await page.goto(`/summary?from=${day}&to=${through}`)
     const filters = page.getByRole('form', { name: 'Dashboard filters' })
-    const dashboardSelectStyle = await filters.getByLabel('Project').evaluate(select => {
-        const style = getComputedStyle(select)
-        return [style.appearance, style.height, style.width, style.padding, style.backgroundColor]
-    })
+    const dashboardSelectStyle = await filters.getByLabel('Project').evaluate(filterStyle)
     expect(projectsSelectStyles).toEqual([dashboardSelectStyle, dashboardSelectStyle])
+    expect(sharedFilterStyle(projectsSearchStyle)).toEqual(sharedFilterStyle(dashboardSelectStyle))
     await filters.getByLabel('Project').selectOption('boreal-project')
     await filters.getByLabel('Language').selectOption('Go')
     await filters.getByRole('button', { name: 'Apply filters' }).click()

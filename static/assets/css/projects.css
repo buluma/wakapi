@@ -22,14 +22,19 @@
 
 .projects-search {
     display: flex;
+    flex: 1 1 auto;
     flex-wrap: wrap;
     align-items: end;
     gap: .75rem;
     max-width: 100%;
 }
 
-.projects-search input[type="search"] {
-    padding: .375rem .625rem;
+/* Unlike the fixed-width filter selects, the search box takes the free space in the row, up to a readable width. */
+.projects-search .entity-filter-control:has(input) {
+    flex: 1 1 10rem;
+    width: auto;
+    min-width: 0;
+    max-width: 24rem;
 }
 
 .projects-search > :is(button, a) {
