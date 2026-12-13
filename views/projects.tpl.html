@@ -20,26 +20,26 @@
                     <input type="hidden" name="{{ $key }}" value="{{ . }}">
                     {{ end }}{{ end }}
                     {{ if .HasCustomPageSize }}<input type="hidden" name="page_size" value="{{ .PageParams.PageSize }}">{{ end }}
-                    <label class="projects-control">
-                        <span>Search projects</span>
-                        <input type="search" name="q" value="{{ .Query }}" class="input-default text-sm">
-                    </label>
-                    <label class="projects-control">
-                        <span>Sort by</span>
-                        <select name="sort" class="input-default text-sm">
+                    <div class="entity-filter-control">
+                        <label for="projects-search">Search projects</label>
+                        <input type="search" id="projects-search" name="q" value="{{ .Query }}" class="input-default">
+                    </div>
+                    <div class="entity-filter-control">
+                        <label for="projects-sort">Sort by</label>
+                        <select name="sort" id="projects-sort" class="select-default">
                             <option value="recent" {{ if eq .Sort "recent" }}selected{{ end }}>Last active</option>
                             <option value="time" {{ if eq .Sort "time" }}selected{{ end }}>Time spent</option>
                             <option value="name" {{ if eq .Sort "name" }}selected{{ end }}>Name</option>
                         </select>
-                    </label>
-                    <label class="projects-control">
-                        <span>View</span>
-                        <select name="view" class="input-default text-sm">
+                    </div>
+                    <div class="entity-filter-control">
+                        <label for="projects-view">View</label>
+                        <select name="view" id="projects-view" class="select-default">
                             <option value="cards" {{ if not .Compact }}selected{{ end }}>Cards</option>
                             <option value="list" {{ if .Compact }}selected{{ end }}>List</option>
                         </select>
-                    </label>
-                    <button type="submit" class="btn-primary">Apply</button>
+                    </div>
+                    <button type="submit" class="btn-primary">Apply filters</button>
                     {{ if .Query }}
                     <a href="{{ .ClearSearchLink }}" class="btn-default">Clear</a>
                     {{ end }}
