@@ -101,7 +101,7 @@ func TestHeartbeatHandler_Post_Timeliness(t *testing.T) {
 
 		// Check second heartbeat (untimely) - should be 400
 		assert.Equal(t, float64(http.StatusBadRequest), response.Responses[1][1])
-		assert.Equal(t, "invalid heartbeat object", response.Responses[1][0].(map[string]any)["error"])
+		assert.Equal(t, "outdated heartbeat object (older than server's heartbeat_max_age setting of 168 hours)", response.Responses[1][0].(map[string]any)["error"])
 
 		heartbeatServiceMock.AssertExpectations(t)
 	})
@@ -153,6 +153,58 @@ func TestHeartbeatHandler_Post_Timeliness(t *testing.T) {
 	})
 }
 
+func TestHeartbeatHandler_Post_AllFailed(t *testing.T) {
+	cfg := config.Empty()
+	cfg.App.HeartbeatMaxAge = "168h" // 7 days
+	config.Set(cfg)
+
+	userServiceMock := new(mocks.UserServiceMock)
+	heartbeatServiceMock := new(mocks.HeartbeatServiceMock)
+	handler := NewHeartbeatApiHandler(userServiceMock, heartbeatServiceMock, nil)
+
+	user := &models.User{ID: "testuser", HasData: true}
+	untimelyTime := time.Now().Add(-200 * time.Hour).Unix()
+
+	tests := []struct {
+		name     string
+		body     string
+		wantBody string
+	}{
+		{
+			name:     "when all heartbeats have invalid input, should report invalid input",
+			body:     `[{"entity": "foo.go"}, {"entity": "bar.go"}]`,
+			wantBody: "no valid heartbeat object given (invalid input)",
+		},
+		{
+			name:     "when all heartbeats are outdated, should report outdated",
+			body:     fmt.Sprintf(`[{"entity": "foo.go", "time": %d}, {"entity": "bar.go", "time": %d}]`, untimelyTime, untimelyTime),
+			wantBody: "no valid heartbeat object given, all are outdated (older than server's heartbeat_max_age setting of 168 hours)",
+		},
+		{
+			name:     "when heartbeats fail with mixed errors, should report mixed",
+			body:     fmt.Sprintf(`[{"entity": "foo.go"}, {"entity": "bar.go", "time": %d}]`, untimelyTime),
+			wantBody: "no valid heartbeat object given, some are invalid and some are outdated (older than server's heartbeat_max_age setting of 168 hours)",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/heartbeats", bytes.NewBufferString(tt.body))
+
+			sharedData := config.NewSharedData()
+			ctx := context.WithValue(req.Context(), config.KeySharedData, sharedData)
+			req = req.WithContext(ctx)
+			routeutils.SetPrincipal(req, user)
+
+			rec := httptest.NewRecorder()
+			handler.Post(rec, req)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Equal(t, tt.wantBody, rec.Body.String())
+		})
+	}
+}
+
 func TestHeartbeatHandler_Post_Placeholders(t *testing.T) {
 	cfg := config.Empty()
 	cfg.App.HeartbeatMaxAge = "168h" // 7 days
@@ -168,6 +220,7 @@ func TestHeartbeatHandler_Post_Placeholders(t *testing.T) {
 		now := time.Now().Unix()
 		body := fmt.Sprintf(`[{"entity": "file1.go", "time": %d, "project": "p1", "branch": "<<LAST_BRANCH>>", "language": "<<LAST_LANGUAGE>>"}, {"entity": "file2.go", "time": %d, "project": "p1", "branch": "<<LAST_BRANCH>>"}, {"entity": "file3.go", "time": %d, "project": "p2", "branch": "<<LAST_BRANCH>>"}]`, now, now, now)
 		req := httptest.NewRequest(http.MethodPost, "/heartbeats", bytes.NewBufferString(body))
+		req.Header.Set("X-Machine-Name", "laptop")
 
 		sharedData := config.NewSharedData()
 		ctx := context.WithValue(req.Context(), config.KeySharedData, sharedData)
@@ -176,7 +229,7 @@ func TestHeartbeatHandler_Post_Placeholders(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 
-		heartbeatServiceMock.On("GetLatestByFilters", mock.Anything, mock.Anything, false).Return(&models.Heartbeat{Branch: "last-branch", Language: "last-language"}, nil).Times(2)
+		heartbeatServiceMock.On("GetLatestByFilters", mock.Anything, mock.Anything, false, mock.Anything).Return(&models.Heartbeat{Branch: "last-branch", Language: "last-language"}, nil).Times(2)
 		heartbeatServiceMock.On("InsertBatch", mock.MatchedBy(func(hbs []*models.Heartbeat) bool {
 			return len(hbs) == 3 &&
 				hbs[0].Branch == "last-branch" && hbs[0].Language == "last-language" &&
@@ -191,15 +244,108 @@ func TestHeartbeatHandler_Post_Placeholders(t *testing.T) {
 	})
 }
 
+func TestHeartbeatHandler_Post_PlaceholderMachines(t *testing.T) {
+	cfg := config.Empty()
+	cfg.App.HeartbeatMaxAge = "168h" // deliberately different from placeholderMaxAge
+	config.Set(cfg)
+	user := &models.User{ID: "testuser", HasData: true}
+	srv := new(mocks.HeartbeatServiceMock)
+	srv.On("GetLatestByFilters", user, models.NewFiltersWith(models.SummaryMachine, "laptop"), false, mock.Anything).
+		Return(&models.Heartbeat{Project: "work", Branch: "work-branch", Language: "Go"}, nil).Once()
+	srv.On("GetLatestByFilters", user, models.NewFiltersWith(models.SummaryMachine, "nas"), false, mock.Anything).
+		Return(&models.Heartbeat{Project: "nas", Branch: "master", Language: "Shell"}, nil).Once()
+	srv.On("GetLatestByFilters", user, models.NewFiltersWith(models.SummaryMachine, "new-machine"), false, mock.Anything).
+		Return((*models.Heartbeat)(nil), nil).Once()
+	srv.On("InsertBatch", mock.MatchedBy(func(hbs []*models.Heartbeat) bool {
+		if !assert.Len(t, hbs, 6) {
+			return false
+		}
+		for i, project := range []string{"work", "nas", "work", "", "", ""} {
+			assert.Equal(t, project, hbs[i].Project)
+		}
+		assert.Equal(t, "work-branch", hbs[0].Branch)
+		assert.Equal(t, "master", hbs[1].Branch)
+		assert.Equal(t, "Go", hbs[2].Language)
+		assert.Empty(t, hbs[3].Branch)
+		assert.Empty(t, hbs[3].Language)
+		return true
+	})).Return(nil).Once()
+
+	var heartbeats []map[string]interface{}
+	for _, machine := range []string{"", "nas", "", "new-machine", "new-machine", "nas"} {
+		heartbeats = append(heartbeats, map[string]interface{}{
+			"entity": "Slack", "type": "app", "time": time.Now().Unix(),
+			"machine": machine, "project": "<<LAST_PROJECT>>",
+			"branch": "<<LAST_BRANCH>>", "language": "<<LAST_LANGUAGE>>",
+		})
+	}
+	heartbeats[5]["type"] = "domain"
+	body, err := json.Marshal(heartbeats)
+	assert.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/heartbeats", bytes.NewReader(body))
+	req.Header.Set("X-Machine-Name", "laptop")
+	req = req.WithContext(context.WithValue(req.Context(), config.KeySharedData, config.NewSharedData()))
+	routeutils.SetPrincipal(req, user)
+	rec := httptest.NewRecorder()
+	before := time.Now()
+	NewHeartbeatApiHandler(new(mocks.UserServiceMock), srv, nil).Post(rec, req)
+	after := time.Now()
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	srv.AssertExpectations(t)
+	from := srv.Calls[0].Arguments.Get(3).(time.Time)
+	assert.WithinRange(t, from, before.Add(-placeholderMaxAge), after.Add(-placeholderMaxAge))
+	for _, call := range srv.Calls {
+		if call.Method == "GetLatestByFilters" {
+			assert.Equal(t, from, call.Arguments.Get(3))
+		}
+	}
+}
+
+func Test_fillPlaceholders_MachineIsolation(t *testing.T) {
+	user := &models.User{ID: "testuser"}
+	t.Run("branch and language caches include the machine", func(t *testing.T) {
+		srv := new(mocks.HeartbeatServiceMock)
+		from := time.Unix(100, 0)
+		cache := newPlaceholderCache(user, srv, from)
+		for _, machine := range []string{"laptop", "nas"} {
+			filters := models.NewFiltersWith(models.SummaryMachine, machine).With(models.SummaryProject, "shared")
+			srv.On("GetLatestByFilters", user, filters, false, from).
+				Return(&models.Heartbeat{Branch: machine, Language: machine}, nil).Once()
+		}
+		for _, machine := range []string{"laptop", "nas", "laptop"} {
+			hb := fillPlaceholders(&models.Heartbeat{Machine: machine, Project: "shared", Branch: "<<LAST_BRANCH>>", Language: "<<LAST_LANGUAGE>>"}, cache)
+			assert.Equal(t, machine, hb.Branch)
+			assert.Equal(t, machine, hb.Language)
+		}
+		srv.AssertExpectations(t)
+	})
+	for name, machine := range map[string]string{"missing machine": "", "unknown machine filter sentinel": "-"} {
+		t.Run(name+" clears placeholders without querying", func(t *testing.T) {
+			srv := new(mocks.HeartbeatServiceMock)
+			cache := newPlaceholderCache(user, srv, time.Time{})
+			for project, wantProject := range map[string]string{"<<LAST_PROJECT>>": "", "shared": "shared"} {
+				hb := fillPlaceholders(&models.Heartbeat{
+					Machine: machine, Project: project, Branch: "<<LAST_BRANCH>>", Language: "<<LAST_LANGUAGE>>",
+				}, cache)
+				assert.Equal(t, machine, hb.Machine)
+				assert.Equal(t, wantProject, hb.Project)
+				assert.Empty(t, hb.Branch)
+				assert.Empty(t, hb.Language)
+			}
+			assert.Empty(t, srv.Calls)
+		})
+	}
+}
+
 func Test_fillPlaceholders(t *testing.T) {
 	newMock := func() *mocks.HeartbeatServiceMock {
 		m := new(mocks.HeartbeatServiceMock)
-		m.On("GetLatestByUser", mock.Anything, mock.Anything).Return(&models.Heartbeat{
+		m.On("GetLatestByFilters", mock.Anything, models.NewFiltersWith(models.SummaryMachine, "laptop"), false, time.Time{}).Return(&models.Heartbeat{
 			Project:  "project1",
 			Branch:   "replaced2_by_project",
 			Language: "replaced3_by_project",
 		}, nil)
-		m.On("GetLatestByFilters", mock.Anything, mock.Anything, mock.Anything).Return(&models.Heartbeat{
+		m.On("GetLatestByFilters", mock.Anything, mock.Anything, mock.Anything, time.Time{}).Return(&models.Heartbeat{
 			Project:  "must not be used",
 			Branch:   "replaced2",
 			Language: "replaced3",
@@ -211,16 +357,18 @@ func Test_fillPlaceholders(t *testing.T) {
 		t.Run("should replace project, language and branch properly", func(t *testing.T) {
 			srv := newMock()
 			hb := &models.Heartbeat{
+				Machine:  "laptop",
 				Project:  "project9",
 				Branch:   "<<LAST_BRANCH>>",
 				Language: "<<LAST_LANGUAGE>>",
 			}
-			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
+			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv, time.Time{}))
 
 			assert.Len(t, srv.Calls, 1)
 			filters := srv.Calls[0].Arguments.Get(1).(*models.Filters)
 
 			assert.Equal(t, "project9", filters.Project[0])
+			assert.Equal(t, models.OrFilter{"laptop"}, filters.Machine)
 			assert.Equal(t, "project9", hb.Project)
 			assert.Equal(t, "replaced2", hb.Branch)
 			assert.Equal(t, "replaced3", hb.Language)
@@ -231,11 +379,12 @@ func Test_fillPlaceholders(t *testing.T) {
 			hb := &models.Heartbeat{
 				Type:     models.HeartbeatTypeApp,
 				Category: "coding",
+				Machine:  "laptop",
 				Project:  "<<LAST_PROJECT>>",
 				Branch:   "<<LAST_BRANCH>>",
 				Language: "<<LAST_LANGUAGE>>",
 			}
-			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
+			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv, time.Time{}))
 
 			assert.Len(t, srv.Calls, 1) // only one call because project-resolved heartbeat is reused
 
@@ -251,7 +400,7 @@ func Test_fillPlaceholders(t *testing.T) {
 				Branch:   "branch2",
 				Language: "language2",
 			}
-			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
+			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv, time.Time{}))
 			assert.Equal(t, "project2", hb.Project)
 			assert.Equal(t, "branch2", hb.Branch)
 			assert.Equal(t, "language2", hb.Language)
@@ -279,7 +428,7 @@ func Test_fillPlaceholders(t *testing.T) {
 					Branch:   "<<LAST_BRANCH>>",
 					Language: "<<LAST_LANGUAGE>>",
 				}
-				hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
+				hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv, time.Time{}))
 				assert.Equal(t, tc.wantProject, hb.Project)
 				assert.Empty(t, hb.Branch)
 				assert.Empty(t, hb.Language)
@@ -290,11 +439,12 @@ func Test_fillPlaceholders(t *testing.T) {
 		t.Run("should dedupe language and branch lookups within a single heartbeat", func(t *testing.T) {
 			srv := newMock()
 			hb := &models.Heartbeat{
+				Machine:  "laptop",
 				Project:  "project3",
 				Branch:   "<<LAST_BRANCH>>",
 				Language: "<<LAST_LANGUAGE>>",
 			}
-			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv))
+			hb = fillPlaceholders(hb, newPlaceholderCache(&models.User{}, srv, time.Time{}))
 			assert.Len(t, srv.Calls, 1)
 			assert.Equal(t, "project3", srv.Calls[0].Arguments.Get(1).(*models.Filters).Project[0])
 			assert.Equal(t, "replaced2", hb.Branch)
@@ -303,11 +453,11 @@ func Test_fillPlaceholders(t *testing.T) {
 
 		t.Run("should dedupe lookups across heartbeats sharing a cache", func(t *testing.T) {
 			srv := newMock()
-			cache := newPlaceholderCache(&models.User{}, srv)
+			cache := newPlaceholderCache(&models.User{}, srv, time.Time{})
 
-			hb1 := fillPlaceholders(&models.Heartbeat{Project: "project3", Branch: "<<LAST_BRANCH>>", Language: "<<LAST_LANGUAGE>>"}, cache)
-			hb2 := fillPlaceholders(&models.Heartbeat{Project: "project3", Branch: "<<LAST_BRANCH>>"}, cache)
-			hb3 := fillPlaceholders(&models.Heartbeat{Project: "project4", Branch: "<<LAST_BRANCH>>"}, cache)
+			hb1 := fillPlaceholders(&models.Heartbeat{Machine: "laptop", Project: "project3", Branch: "<<LAST_BRANCH>>", Language: "<<LAST_LANGUAGE>>"}, cache)
+			hb2 := fillPlaceholders(&models.Heartbeat{Machine: "laptop", Project: "project3", Branch: "<<LAST_BRANCH>>"}, cache)
+			hb3 := fillPlaceholders(&models.Heartbeat{Machine: "laptop", Project: "project4", Branch: "<<LAST_BRANCH>>"}, cache)
 
 			assert.Len(t, srv.Calls, 2)
 			assert.Equal(t, "project3", srv.Calls[0].Arguments.Get(1).(*models.Filters).Project[0])
@@ -318,12 +468,12 @@ func Test_fillPlaceholders(t *testing.T) {
 			assert.Equal(t, "replaced3", hb1.Language)
 		})
 
-		t.Run("should dedupe latest-by-user lookups across heartbeats", func(t *testing.T) {
+		t.Run("should dedupe latest-by-machine lookups across heartbeats", func(t *testing.T) {
 			srv := newMock()
-			cache := newPlaceholderCache(&models.User{}, srv)
+			cache := newPlaceholderCache(&models.User{}, srv, time.Time{})
 
-			hb1 := fillPlaceholders(&models.Heartbeat{Project: "<<LAST_PROJECT>>"}, cache)
-			hb2 := fillPlaceholders(&models.Heartbeat{Project: "<<LAST_PROJECT>>"}, cache)
+			hb1 := fillPlaceholders(&models.Heartbeat{Machine: "laptop", Project: "<<LAST_PROJECT>>"}, cache)
+			hb2 := fillPlaceholders(&models.Heartbeat{Machine: "laptop", Project: "<<LAST_PROJECT>>"}, cache)
 
 			assert.Len(t, srv.Calls, 1)
 			assert.Equal(t, "project1", hb1.Project)
