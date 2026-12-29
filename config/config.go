@@ -66,6 +66,15 @@ const (
 	ErrInternalServerError = "500 internal server error"
 )
 
+// UserKeyPrefixes lists all key-value entries stored per user as "<prefix>_<user id>".
+// Every new per-user key must be added here, otherwise it is left behind when a user is deleted or renamed.
+var UserKeyPrefixes = []string{
+	KeyLastImport,
+	KeyLastImportSuccess,
+	KeyWakatimeImportStart,
+	KeySubscriptionNotificationSent,
+}
+
 const (
 	WakatimeApiUrl               = "https://api.wakatime.com/api/v1"
 	WakatimeApiUserUrl           = "/users/current"

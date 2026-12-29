@@ -341,7 +341,12 @@ func (srv *UserService) ChangeUserId(user *models.User, newUserId string) (*mode
 		return nil, err
 	}
 
-	err = srv.keyValueService.ReplaceKeySuffix(fmt.Sprintf("_%s", oldUserId), fmt.Sprintf("_%s", newUserId))
+	keysOld, keysNew := userKeys(oldUserId), userKeys(newUserId)
+	renames := make(map[string]string, len(keysOld))
+	for i, key := range keysOld {
+		renames[key] = keysNew[i]
+	}
+	err = srv.keyValueService.RenameKeys(renames)
 	if err != nil {
 		// try roll back "manually"
 		config.Log().Error("failed to update key string values during user id change, trying to roll back manually", "userID", oldUserId, "newUserID", newUserId)
@@ -396,7 +401,7 @@ func (srv *UserService) Delete(user *models.User) error {
 		if err := srv.repository.DeleteTx(user, tx); err != nil {
 			return err
 		}
-		if err := srv.keyValueService.DeleteBySuffixTx(fmt.Sprintf("_%s", user.ID), tx); err != nil {
+		if err := srv.keyValueService.DeleteStringsTx(userKeys(user.ID), tx); err != nil {
 			return err
 		}
 
@@ -437,6 +442,16 @@ func (srv *UserService) notifyDelete(user *models.User) {
 		Name:   config.EventUserDelete,
 		Fields: map[string]any{config.FieldPayload: user},
 	})
+}
+
+// userKeys returns the exact keys of all key-value entries belonging to the given user. Matching by "_<user id>" suffix
+// instead would also hit entries of other users (e.g. "alice_bob" for "bob") and global ones (e.g. "latest_total_time" for "time").
+func userKeys(userId string) []string {
+	keys := make([]string, len(config.UserKeyPrefixes))
+	for i, prefix := range config.UserKeyPrefixes {
+		keys[i] = fmt.Sprintf("%s_%s", prefix, userId)
+	}
+	return keys
 }
 
 func (srv *UserService) checkUpdateCascade() bool {
