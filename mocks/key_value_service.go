@@ -50,12 +50,12 @@ func (m *KeyValueServiceMock) DeleteWildcardTx(s string, d *gorm.DB) error {
 	return args.Error(0)
 }
 
-func (m *KeyValueServiceMock) DeleteBySuffixTx(s string, d *gorm.DB) error {
+func (m *KeyValueServiceMock) DeleteStringsTx(s []string, d *gorm.DB) error {
 	args := m.Called(s, d)
 	return args.Error(0)
 }
 
-func (m *KeyValueServiceMock) ReplaceKeySuffix(s1, s2 string) error {
-	args := m.Called(s1, s2)
+func (m *KeyValueServiceMock) RenameKeys(r map[string]string) error {
+	args := m.Called(r)
 	return args.Error(0)
 }

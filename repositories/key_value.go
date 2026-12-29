@@ -2,8 +2,6 @@ package repositories
 
 import (
 	"errors"
-	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/muety/wakapi/models"
@@ -93,34 +91,25 @@ func (r *KeyValueRepository) DeleteWildcardTx(pattern string, tx *gorm.DB) error
 		Delete(&models.KeyStringValue{}).Error
 }
 
-func (r *KeyValueRepository) DeleteBySuffixTx(suffix string, tx *gorm.DB) error {
+// DeleteStringsTx deletes the entries with exactly the given keys. Keys that don't exist are ignored.
+func (r *KeyValueRepository) DeleteStringsTx(keys []string, tx *gorm.DB) error {
 	return tx.
-		Where(utils.QuoteSql(r.db, "%s like ? escape '!'", "key"), "%"+escapeLike(suffix)).
+		Where(map[string]any{"key": keys}).
 		Delete(&models.KeyStringValue{}).Error
 }
 
-// ReplaceKeySuffix will search for key-value pairs whose key ends with suffixOld and replace it with suffixNew instead.
-func (r *KeyValueRepository) ReplaceKeySuffix(suffixOld, suffixNew string) error {
-	if dialector := r.db.Dialector.Name(); dialector == "mysql" || dialector == "postgres" {
-		patternOld := fmt.Sprintf("(.+)%s$", regexp.QuoteMeta(suffixOld))
-		patternNew := fmt.Sprintf("$1%s", suffixNew) // mysql group replace style
-		if dialector == "postgres" {
-			patternNew = fmt.Sprintf("\\1%s", suffixNew) // postgres group replace style
+// RenameKeys renames entries from old to new key (map key to map value), all or nothing. Keys that don't exist are ignored.
+func (r *KeyValueRepository) RenameKeys(renames map[string]string) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		for keyOld, keyNew := range renames {
+			if err := tx.Model(&models.KeyStringValue{}).
+				Where(map[string]any{"key": keyOld}).
+				Update("key", keyNew).Error; err != nil {
+				return err
+			}
 		}
-
-		return r.db.Model(&models.KeyStringValue{}).
-			Where(utils.QuoteSql(r.db, "%s like ? escape '!'", "key"), "%"+escapeLike(suffixOld)).
-			Update("key", gorm.Expr(
-				utils.QuoteSql(r.db, "regexp_replace(%s, ?, ?)", "key"),
-				patternOld,
-				patternNew,
-			)).Error
-	} else {
-		// a bit less safe, because not only replacing suffixes
-		return r.db.Model(&models.KeyStringValue{}).
-			Where("key like ? escape '!'", "%"+escapeLike(suffixOld)).
-			Update("key", gorm.Expr("replace(key, ?, ?)", suffixOld, suffixNew)).Error
-	}
+		return nil
+	})
 }
 
 func escapeLike(value string) string {

@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestKeyValueRepository_DeleteBySuffixTx_EscapesLikeWildcards(t *testing.T) {
+func TestKeyValueRepository_DeleteStringsTx_MatchesExactKeys(t *testing.T) {
 	cfg := config.Empty()
 	cfg.Db.Dialect = config.SQLDialectSqlite
 	config.Set(cfg)
@@ -26,7 +26,7 @@ func TestKeyValueRepository_DeleteBySuffixTx_EscapesLikeWildcards(t *testing.T) 
 	}
 
 	repo := NewKeyValueRepository(db)
-	require.NoError(t, repo.DeleteBySuffixTx("_%", db))
+	require.NoError(t, repo.DeleteStringsTx([]string{"last_import_%", "last_successful_import_%", "missing"}, db))
 
 	var keys []string
 	require.NoError(t, db.Model(&models.KeyStringValue{}).Pluck("key", &keys).Error)
@@ -54,7 +54,7 @@ func TestKeyValueRepository_DeleteWildcardTx_EscapesLikeWildcards(t *testing.T) 
 	assert.ElementsMatch(t, []string{"imprint", "invite_abc", "last_import_user2"}, keys)
 }
 
-func TestKeyValueRepository_ReplaceKeySuffix_EscapesLikeWildcards(t *testing.T) {
+func TestKeyValueRepository_RenameKeys(t *testing.T) {
 	cfg := config.Empty()
 	cfg.Db.Dialect = config.SQLDialectSqlite
 	config.Set(cfg)
@@ -68,7 +68,9 @@ func TestKeyValueRepository_ReplaceKeySuffix_EscapesLikeWildcards(t *testing.T) 
 	}
 
 	repo := NewKeyValueRepository(db)
-	require.NoError(t, repo.ReplaceKeySuffix("_%", "_new"))
+	require.NoError(t, repo.RenameKeys(map[string]string{"last_import_%": "last_import_new", "missing": "missing_new"}))
+	// target already taken, so neither of the two may be renamed
+	require.Error(t, repo.RenameKeys(map[string]string{"imprint": "imprint_new", "last_import_user2": "last_import_new"}))
 
 	var keys []string
 	require.NoError(t, db.Model(&models.KeyStringValue{}).Pluck("key", &keys).Error)
